@@ -35,7 +35,13 @@ export function OwnerEditForm({ edit, areas, owners, placing, tried, onCancel, o
             </label>
 
             <label className="wl-field">
-              <span className="wl-label">Teig</span>
+              <span className="wl-label">Teignavn</span>
+              <input className="wl-input" value={draft.name || ''} onChange={set('name')} placeholder="F.eks. Heiane" />
+              <span className="wl-hint">Vises på kartet og i lista før navnet på eiendommen. Står det tomt, brukes nummeret.</span>
+            </label>
+
+            <label className="wl-field">
+              <span className="wl-label">Teignummer</span>
               <input className="wl-input" type="number" min="1" value={draft.teig} onChange={set('teig')} />
             </label>
 

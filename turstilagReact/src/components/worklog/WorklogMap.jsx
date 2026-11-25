@@ -64,9 +64,12 @@ const squareHtml = (type, size, selected, faded) => {
 }
 
 // Parcel label: the eiendom symbol in the owner's colour, then their name
-const ownerLabelHtml = (name, color, hi, faded) => `
+// A named teig shows its own name first, the eiendom's (often a person's) after it in smaller type
+const ownerLabelHtml = (name, color, hi, faded, parcelName) => `
   <div class="wl-owner-pin ${hi ? 'hi' : ''}" style="opacity:${!hi && faded ? 0.7 : 1}">
-    <span class="wl-owner-swatch ${hi ? 'hi' : ''}" style="background:${color}"><span class="wl-ico">${OWNER_ICON}</span></span>${escapeHtml(name)}
+    <span class="wl-owner-swatch ${hi ? 'hi' : ''}" style="background:${color}"><span class="wl-ico">${OWNER_ICON}</span></span>${parcelName
+      ? `${escapeHtml(parcelName)}<span class="wl-owner-pin-sub">${escapeHtml(name)}</span>`
+      : escapeHtml(name)}
   </div>`
 
 const vertexHtml = (i) => `<div class="wl-vertex-pin">${i + 1}</div>`
@@ -179,7 +182,7 @@ function Markers({
         poly.addTo(group)
 
         if (parcel.center) {
-          const marker = L.marker(parcel.center, { icon: areaIcon(ownerLabelHtml(owner.name, owner.color, hi, faded)), zIndexOffset: hi ? 1500 : 800, interactive })
+          const marker = L.marker(parcel.center, { icon: areaIcon(ownerLabelHtml(owner.name, owner.color, hi, faded, parcel.name)), zIndexOffset: hi ? 1500 : 800, interactive })
           if (interactive) marker.on('click', () => onOwnerClick(owner.id))
           marker.addTo(group)
         }
@@ -563,6 +566,11 @@ export default function WorklogMap({
   // The public app shares its position with the "Nærmest meg" list; admin uses its own
   const ownGeo = useGeolocation()
   const { userLocation, geoError, requestLocation } = geo || ownGeo
+  // On a phone the blue dot comes by itself: the browser asks for permission on the first visit and
+  // remembers the answer. The map isn't moved to it; "Vis min posisjon" still does that.
+  useEffect(() => {
+    if (isMobile) requestLocation()
+  }, [isMobile, requestLocation])
   const fullscreenRef = useRef(document.documentElement)
   const { isFullscreen, toggleFullscreen } = useFullscreen(fullscreenRef)
 

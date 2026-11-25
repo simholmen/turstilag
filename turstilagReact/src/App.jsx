@@ -316,7 +316,7 @@ function App() {
       >
         <aside className="wl-aside" style={{ '--aside-w': `${sidebarWidth}px` }}>
           {!isMobile && (
-            <div className={`wl-resize-handle ${resizing ? 'active' : ''}`} onMouseDown={startResize} onTouchStart={startResize} />
+            <div className={`wl-resize-handle ${resizing ? 'active' : ''}`} title="Dra for å gjøre feltet bredere eller smalere" role="separator" aria-orientation="vertical" onMouseDown={startResize} onTouchStart={startResize} />
           )}
           {isMobile && (
             <div

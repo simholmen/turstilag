@@ -7,6 +7,9 @@ import AdminGate from './AdminGate.jsx'
 const pathname = window.location.pathname
 const isAdminRoute = pathname === '/admin' || pathname === '/admin/'
 
+// Make it obvious in the tab that this is the local test database, not production
+if (import.meta.env.VITE_LOCAL_DB) document.title = `[LOKAL] ${document.title}`
+
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     {isAdminRoute ? <AdminGate /> : <App />}

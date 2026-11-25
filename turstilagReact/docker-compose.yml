@@ -1,0 +1,32 @@
+# Local test environment. The website runs here against the LOCAL Supabase database
+# (started with `npx supabase start`, which also runs in Docker). Production is never touched.
+#
+#   npm run local        # starts Supabase + the website  -> http://localhost:5173
+#   npm run local:stop   # stops everything
+#
+# See local-dev/README.md for how to load a copy of the production data.
+name: turstilag-local
+
+services:
+  web:
+    image: node:24-alpine
+    working_dir: /app
+    command: sh -c "npm ci --no-audit --no-fund && npx vite --mode localdb --host 0.0.0.0 --port 5173"
+    ports:
+      - "5173:5173"
+    volumes:
+      - .:/app
+      # Linux node_modules of its own, so they don't mix with the Windows ones on disk
+      - web_node_modules:/app/node_modules
+    environment:
+      # The process environment beats every .env file in Vite, so .env.local (production) can never apply here.
+      # The browser runs on your PC, hence 127.0.0.1 and not a Docker service name.
+      VITE_SUPABASE_URL: http://127.0.0.1:54321
+      VITE_SUPABASE_ANON_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+      VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY: sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH
+      VITE_LOCAL_DB: "1"
+      # File changes from Windows don't reach the container without polling
+      VITE_POLL: "1"
+
+volumes:
+  web_node_modules:

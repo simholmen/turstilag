@@ -146,8 +146,8 @@ textarea {
 .wl-resize-handle {
   position: absolute;
   top: 0;
-  right: -4px;
-  width: 8px;
+  right: -6px;
+  width: 12px;
   height: 100%;
   cursor: col-resize;
   z-index: 50;
@@ -159,15 +159,46 @@ textarea {
   position: absolute;
   top: 0;
   bottom: 0;
-  left: 3px;
+  left: 5px;
   width: 2px;
   border-radius: 2px;
   background: transparent;
 }
 
+/* Always-visible grip in the middle of the edge, so it's clear the panel can be dragged wider */
+.wl-resize-handle::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  box-sizing: border-box;
+  width: 12px;
+  /* 5 dots, 7px apart, in a 35px inner area: 47 = 35 + 2 × 5px padding + 2 × 1px border */
+  height: 47px;
+  padding: 5px 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  background-color: var(--paper);
+  /* The dots stay inside the padding; the empty last layer makes the colour fill the whole pill */
+  background-image: radial-gradient(circle, var(--muted) 1.2px, transparent 1.6px), none;
+  background-size: 6px 7px, auto;
+  background-repeat: repeat-y, no-repeat;
+  background-position: center top, 0 0;
+  background-origin: content-box, border-box;
+  background-clip: content-box, border-box;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  z-index: 1;
+}
+
 .wl-resize-handle:hover::after,
 .wl-resize-handle.active::after {
   background: var(--green);
+}
+
+.wl-resize-handle:hover::before,
+.wl-resize-handle.active::before {
+  border-color: var(--green);
 }
 
 .wl-sheet-handle {
@@ -189,6 +220,9 @@ textarea {
   /* Overlay placement follows the map's own width (see "Narrow maps"), since the sidebar can
      leave a narrow map on a wide screen */
   container: wl-map / inline-size;
+  /* Keep Leaflet's panes (z-index 400+) inside the map, so they don't paint over the half of the
+     sidebar's drag handle that hangs over the map */
+  isolation: isolate;
 }
 
 .wl-map-canvas {
@@ -1596,6 +1630,31 @@ textarea {
   align-items: flex-start;
   gap: 10px;
   margin-top: 16px;
+}
+
+/* The eiendom's name after a named teig's on the map */
+.wl-owner-pin-sub {
+  margin-left: 5px;
+  font-weight: 400;
+  opacity: 0.7;
+}
+
+/* Turområde heading in the stinettverk list */
+.wl-network-group {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  font: inherit;
+}
+
+.wl-network-manage {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
 }
 
 .wl-range {

@@ -40,8 +40,8 @@ export const STRETCH_STYLES = {
   naturstein: [{ color: '#6f6a62', weight: 9 }, { color: '#bdb7ab', weight: 6, dashArray: '6 3' }],
   // Short blue pipes across the path
   stikkror: [{ color: '#fff', weight: 7 }, { color: BRIDGE_COLOR, weight: 2 }, { color: '#3a7ca5', weight: 11, dashArray: '3 7' }],
-  // Speckled beige
-  grus: [{ color: '#8f7a52', weight: 9 }, { color: '#d2bf93', weight: 6 }, { color: '#8f7a52', weight: 2, dashArray: '0.1 5', lineCap: 'round' }],
+  // Speckled grey, darker and rougher than steinstøv
+  grus: [{ color: '#5c5c5a', weight: 9 }, { color: '#a7a7a3', weight: 6 }, { color: '#454543', weight: 2, dashArray: '0.1 5', lineCap: 'round' }],
   // Broken warm brown chips
   treflis: [{ color: '#5b3a1a', weight: 9 }, { color: '#a8743f', weight: 6, dashArray: '4 2' }],
   // Smooth pale grey
