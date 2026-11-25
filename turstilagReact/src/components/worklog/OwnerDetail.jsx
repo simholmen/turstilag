@@ -1,4 +1,4 @@
-import { OWNER_ICON, daaText, plural, pointInGeometry } from '../../models/owners'
+import { OWNER_ICON, daaText, parcelLabel, plural, pointInGeometry } from '../../models/owners'
 import { fmtKm, sortEntriesByDistance } from '../../models/worklog'
 import { DIFFICULTY } from '../../models/routes'
 import { PointRow } from '../info/InfoList'
@@ -6,10 +6,12 @@ import EntryList from './EntryList'
 import pencil from 'lucide-static/icons/pencil.svg?raw'
 import phoneIcon from 'lucide-static/icons/phone.svg?raw'
 import mailIcon from 'lucide-static/icons/mail.svg?raw'
+import smsIcon from 'lucide-static/icons/message-square.svg?raw'
 
 const PENCIL = pencil.slice(pencil.indexOf('<svg'))
 const PHONE = phoneIcon.slice(phoneIcon.indexOf('<svg'))
 const MAIL = mailIcon.slice(mailIcon.indexOf('<svg'))
+const SMS = smsIcon.slice(smsIcon.indexOf('<svg'))
 
 const Icon = ({ html }) => <span className="wl-ico" dangerouslySetInnerHTML={{ __html: html }} />
 
@@ -78,9 +80,10 @@ export default function OwnerDetail({
             {c.name && <strong>{c.name}</strong>}
             {c.role && <span className="wl-label">{c.role}</span>}
           </div>
+          {/* SMS first, then e-post, and a phone call last: the order the grunneiere prefer */}
           {c.phone && (
-            <a href={`tel:${c.phone.replace(/\s/g, '')}`} className="wl-call-btn">
-              <Icon html={PHONE} />Ring {c.name || c.role || owner.name} · {c.phone}
+            <a href={`sms:${c.phone.replace(/\s/g, '')}`} className="wl-call-btn">
+              <Icon html={SMS} />Send SMS til {c.name || c.role || owner.name} · {c.phone}
             </a>
           )}
           {c.email && (
@@ -89,6 +92,11 @@ export default function OwnerDetail({
               className="wl-call-btn secondary"
             >
               <Icon html={MAIL} /><span className="truncate">Send e-post · {c.email}</span>
+            </a>
+          )}
+          {c.phone && (
+            <a href={`tel:${c.phone.replace(/\s/g, '')}`} className="wl-call-btn secondary">
+              <Icon html={PHONE} />Ring · {c.phone}
             </a>
           )}
         </div>
@@ -144,7 +152,8 @@ export default function OwnerDetail({
             <div className="wl-parcel-main">
               <div className="wl-owner-swatch-box" style={{ background: owner.fill, boxShadow: `inset 0 0 0 2px ${owner.color}` }}>{parcel.teig}</div>
               <div className="wl-area-row-main">
-                <span className="wl-area-name">Teig {parcel.teig}</span>
+                <span className="wl-area-name">{parcelLabel(parcel)}</span>
+                {parcel.name && <span className="wl-mono">Teig {parcel.teig}</span>}
               </div>
               <div className="wl-area-count">
                 <span className="wl-big-number">{daaText(parcel.daa)}</span>

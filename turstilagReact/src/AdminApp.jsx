@@ -330,12 +330,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const newParcel = (forOwnerId) => {
     const forOwner = ownerViews.find((o) => o.id === forOwnerId)
     startEdit('parcel', null, {
-      ownerId: forOwnerId, teig: (forOwner?.parcels.length || 0) + 1, points: [],
+      ownerId: forOwnerId, teig: (forOwner?.parcels.length || 0) + 1, name: '', points: [],
     }, { placing: true, initialLL: forOwner?.parcels[0]?.center || null })
   }
 
   const editParcel = (parcel) => startEdit('parcel', parcel.id, {
-    ownerId: parcel.ownerId, teig: parcel.teig, points: (parcel.latLngRings[0]?.[0] || []).slice(0, -1),
+    ownerId: parcel.ownerId, teig: parcel.teig, name: parcel.name, points: (parcel.latLngRings[0]?.[0] || []).slice(0, -1),
   }, { placing: false })
 
   const newRoute = () => {
@@ -383,8 +383,8 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
   // The colour/type pickers show the network's own where it has one throughout, else nothing chosen;
   // picking one sets it for the whole network on save
-  const editNetwork = (n) => startEdit('network', n.id, {
-    name: n.name, hub: n.hubId || '', desc: n.desc, ...networkStyle(n),
+  const editNetwork = (n, { focusName = false } = {}) => startEdit('network', n.id, {
+    name: n.name, hub: n.hubId || '', desc: n.desc, ...networkStyle(n), focusName,
     segments: n.segments.map((s) => ({ ...s, line: s.line.map((ll) => [...ll]) })),
   }, { placing: false })
 
@@ -817,6 +817,18 @@ export default function AdminApp({ userEmail, onSignOut }) {
             areas={areas}
             onBack={() => navigate({ mode: 'stinettverk' })}
             onEdit={() => editNetwork(network)}
+            onRename={() => editNetwork(network, { focusName: true })}
+            onDelete={async () => {
+              try {
+                await deleteNetwork(network)
+                navigate({ mode: 'stinettverk' })
+                flash('Stinettverket er slettet')
+                await refreshNetworks()
+              } catch (error) {
+                console.error('Deleting failed:', error)
+                flash(`Kunne ikke slette: ${errorMessage(error)}`)
+              }
+            }}
             onAddPath={() => addNetworkPath(network)}
             onMarkStretch={() => markNetworkStretch(network)}
             onRemovePart={() => removeNetworkPart(network)}
@@ -934,7 +946,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
       <div className="wl-body">
         <aside className="wl-aside" style={{ '--aside-w': `${sidebarWidth}px` }}>
           {!isMobile && (
-            <div className={`wl-resize-handle ${resizing ? 'active' : ''}`} onMouseDown={startResize} onTouchStart={startResize} />
+            <div className={`wl-resize-handle ${resizing ? 'active' : ''}`} title="Dra for å gjøre feltet bredere eller smalere" role="separator" aria-orientation="vertical" onMouseDown={startResize} onTouchStart={startResize} />
           )}
           <div className="wl-scroll" ref={scrollRef}>
             {renderAside()}

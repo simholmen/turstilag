@@ -82,6 +82,7 @@ const rowToParcel = (row) => ({
   id: String(row.id),
   ownerId: String(row.owner_id),
   teig: row.teig,
+  name: row.name || '',
   daa: row.daa || 0,
   geometry: row.geometry,
   latLngRings: toLatLngRings(row.geometry),
@@ -177,6 +178,9 @@ export const deleteOwner = async (owner) => {
 }
 
 // `points` is the drawn ring as [lat, lng] pairs in click order (at least 3, not closed)
+// What a teig is called: its own name, or "Teig 2" when it has none
+export const parcelLabel = (parcel) => parcel.name || `Teig ${parcel.teig}`
+
 export const pointsToGeometry = (points) => {
   const ring = points.map(([lat, lng]) => [lng, lat])
   ring.push(ring[0])
@@ -187,6 +191,7 @@ export const saveParcel = async (original, draft) => {
   const payload = {
     owner_id: Number(draft.ownerId),
     teig: Number(draft.teig) || 1,
+    name: draft.name?.trim() || null,
     geom: pointsToGeometry(draft.points),
   }
 

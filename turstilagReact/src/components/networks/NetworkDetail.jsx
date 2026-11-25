@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import pencil from 'lucide-static/icons/pencil.svg?raw'
 import { LINE_COLORS, LINE_KINDS, junctionCount, networkNodes } from '../../models/networks'
 import { LineSwatch } from './StylePicker'
@@ -6,8 +7,10 @@ const PENCIL = pencil.slice(pencil.indexOf('<svg'))
 const Icon = ({ html }) => <span className="wl-ico" dangerouslySetInnerHTML={{ __html: html }} />
 
 // One stinettverk. It has no start, end or length, so the facts are where it is and how it branches.
-// The edit actions are admin-only.
-export default function NetworkDetail({ network, areas, onBack, onEdit, onAddPath, onMarkStretch, onRemovePart }) {
+// The edit actions are admin-only. `onDelete` asks once more before it deletes.
+export default function NetworkDetail({ network, areas, onBack, onEdit, onRename, onDelete, onAddPath, onMarkStretch, onRemovePart }) {
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const area = areas.find((a) => a.id === network.hubId)
   const nodes = networkNodes(network.parts)
   // The kinds of line the network is made of, e.g. "Rød merket tursti" and "Blå turvei"
@@ -59,6 +62,27 @@ export default function NetworkDetail({ network, areas, onBack, onEdit, onAddPat
               <button type="button" className="wl-link-btn" onClick={onMarkStretch}>Merk en strekning (farge og linjetype)</button>
               <button type="button" className="wl-link-btn" onClick={onRemovePart}>Fjern en bit av nettverket</button>
             </>
+          )}
+        </div>
+      )}
+
+      {(onRename || onDelete) && (
+        <div className="wl-pad wl-network-manage">
+          {onRename && <button type="button" className="wl-btn small" onClick={onRename}>Endre navn</button>}
+          {onDelete && (
+            <button
+              type="button"
+              className={`wl-btn small danger ${confirmDelete ? 'confirm' : ''}`}
+              disabled={deleting}
+              onClick={async () => {
+                if (!confirmDelete) { setConfirmDelete(true); return }
+                setDeleting(true)
+                try { await onDelete() } finally { setDeleting(false); setConfirmDelete(false) }
+              }}
+              onBlur={() => setConfirmDelete(false)}
+            >
+              {confirmDelete ? `Bekreft: slett hele «${network.name}»` : 'Slett hele stinettverket'}
+            </button>
           )}
         </div>
       )}

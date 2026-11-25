@@ -40,7 +40,7 @@ export function NetworkEditForm({
           <>
             <label className="wl-field">
               <span className="wl-label">Navn *</span>
-              <input className={`wl-input ${tried && !draft.name.trim() ? 'invalid' : ''}`} value={draft.name} onChange={set('name')} placeholder="F.eks. Hålandsskogen" />
+              <input className={`wl-input ${tried && !draft.name.trim() ? 'invalid' : ''}`} value={draft.name} onChange={set('name')} autoFocus={draft.focusName} placeholder="F.eks. Hålandsskogen" />
             </label>
 
             <label className="wl-field">
