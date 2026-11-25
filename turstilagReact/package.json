@@ -14,7 +14,12 @@
     "db:new": "supabase migration new",
     "db:diff": "supabase db diff",
     "db:push": "supabase db push",
-    "test": "vitest run"
+    "test": "vitest run",
+    "local": "supabase start && docker compose up -d && node -e \"console.log('Website: http://localhost:5173  (admin: /admin)')\"",
+    "local:stop": "docker compose down && supabase stop",
+    "local:logs": "docker compose logs -f web",
+    "local:admin": "node local-dev/create-admin.mjs",
+    "local:data": "powershell -ExecutionPolicy Bypass -File local-dev/pull-prod-data.ps1"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.89.0",

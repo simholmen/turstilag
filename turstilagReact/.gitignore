@@ -29,3 +29,6 @@ import/fb-photos-2/
 import/fb-photos-3/
 import/fb-photos-4/
 import/fb-photos-5/
+
+# Local copies of production data (personal data)
+local-dev/data/
