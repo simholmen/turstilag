@@ -1,6 +1,6 @@
 import { imageUrl } from '../../lib/images'
 import { fmtKm } from '../../models/worklog'
-import { DIFFICULTY, buildAlong, routeVariant } from '../../models/routes'
+import { DIFFICULTY, buildAlong, routeVariant, startParking } from '../../models/routes'
 import KindSquare from '../info/KindSquare'
 import AlongStrip from './AlongStrip'
 import pencil from 'lucide-static/icons/pencil.svg?raw'
@@ -29,7 +29,7 @@ function VariantChooser({ route, variantId, onSelect }) {
               <span className="wl-entry-title">{v.name}</span>
               {on && v.desc && <span className="wl-variant-desc">{v.desc}</span>}
             </span>
-            <span className="wl-mono wl-variant-stats">{fmtKm(v.km)} km</span>
+            <span className="wl-mono wl-variant-stats">{fmtKm(v.walkKm)} km</span>
           </button>
         )
       })}
@@ -40,9 +40,12 @@ function VariantChooser({ route, variantId, onSelect }) {
 // Route detail (design 2b): stats, the "Langs ruta" strip, and everything along the route in km
 // order — all for the chosen variant (`variantId`, null for Standard). `onEditRoute` (admin)
 // opens the editor, where every change to the route is made.
-export default function RouteDetail({ route: wholeRoute, variantId, onSelectVariant, owners, onBack, onSelectPoint, onSelectOwner, onEditRoute }) {
+export default function RouteDetail({ route: wholeRoute, variantId, onSelectVariant, entries, owners, onBack, onSelectPoint, onSelectOwner, onEditRoute }) {
   const route = routeVariant(wholeRoute, variantId)
   const along = buildAlong(route)
+  const start = startParking(route, entries)
+  // Says why the length is more than «Langs ruta» goes to, when the difference shows
+  const wayBack = route.walkKm - route.km < 0.1 ? null : route.shape === 'turretur' ? 'fram og tilbake' : 'med veien tilbake'
   const routeOwners = owners.filter((o) => route.ownerIds.includes(o.id))
 
   return (
@@ -65,7 +68,10 @@ export default function RouteDetail({ route: wholeRoute, variantId, onSelectVari
       </div>
 
       <div className="wl-stats wl-stats-1">
-        <div><span className="wl-label">Lengde</span><strong>{fmtKm(route.km)} km</strong></div>
+        <div><span className="wl-label">Lengde</span><strong>{fmtKm(route.walkKm)} km{wayBack && <span className="wl-hint"> {wayBack}</span>}</strong></div>
+        {start && (
+          <div><span className="wl-label">Start</span><button type="button" className="wl-fact-link" onClick={() => onSelectPoint(start.key)}>{start.title}</button></div>
+        )}
       </div>
 
       {wholeRoute.variants.length > 1 && (

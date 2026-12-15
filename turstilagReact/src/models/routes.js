@@ -1,7 +1,7 @@
 import { supabase } from '../lib/supabase'
 import { deleteImages } from '../lib/images'
-import { pointsToLineGeometry } from './geometry'
-import { START_SNAP_M, nearestOnNetwork } from './networks'
+import { distanceM, pointsToLineGeometry } from './geometry'
+import { START_SNAP_M, locateOnNetwork, nearestOnNetwork } from './networks'
 import { TYPES, fmtKm, subtypesLabel } from './worklog'
 
 export { pointsToLineGeometry }
@@ -110,6 +110,45 @@ const rowToVariant = (row, features = [], ownerIds = []) => ({
   skipped: row.skipped || 0,
 })
 
+// A route that ends this close to where it started is drawn all the way round, or out and back
+const SAME_PLACE_M = 50
+
+// A loop with a stem is drawn once round and ends where it meets itself, this close. The last stretch
+// before the end is left out of the comparison, being close to it anyway.
+const MEETS_ITSELF_M = 30
+const LAST_STRETCH_M = 200
+
+// The line from the start to where the route meets itself at its end: the way back that isn't drawn.
+// Null when it ends somewhere else; next to nothing for a loop drawn all the way round.
+const stemOf = (line) => {
+  let left = LAST_STRETCH_M
+  let i = line.length - 1
+  while (i > 0 && left > 0) {
+    left -= distanceM(line[i], line[i - 1])
+    i -= 1
+  }
+  const at = i > 0 ? locateOnNetwork(line[line.length - 1], [line.slice(0, i + 1)]) : null
+  return at && at.distM <= MEETS_ITSELF_M ? [...line.slice(0, at.seg + 1), at.ll] : null
+}
+
+const lineKm = (line) => line.reduce((sum, ll, i) => (i ? sum + distanceM(line[i - 1], ll) : 0), 0) / 1000
+const ON_LINE_M = 5
+
+// How far it is to walk. `km` is the length as drawn, which positions along the route go by. A tur-retur is
+// drawn one way and walked back again; a loop with a stem is walked back down the stem. Avstikkere on the
+// way back, already out and back in the line, are walked once.
+export const walkKm = ({ km, latLngs, alternativeIds = [] }, shape, alternatives = []) => {
+  if (latLngs.length < 2 || shape === 'ab') return km
+  const closed = distanceM(latLngs[0], latLngs[latLngs.length - 1]) <= SAME_PLACE_M
+  const avstikkere = alternatives.filter((a) => a.kind === 'avstikker' && alternativeIds.includes(a.id))
+  const onceKm = (list) => list.reduce((sum, a) => sum + 2 * a.km, 0)
+  if (shape === 'turretur') return closed ? km : 2 * km - onceKm(avstikkere)
+  const stem = stemOf(latLngs)
+  if (!stem) return km
+  const onStem = avstikkere.filter((a) => a.latLngs.length && nearestOnNetwork(a.latLngs[0], [stem])?.distM <= ON_LINE_M)
+  return km + Math.max(0, lineKm(stem) - onceKm(onStem))
+}
+
 const badgeOf = (difficulty, shape) => `${DIFFICULTY[difficulty].label} · ${SHAPES[shape]}`
 
 // The route as stored is its Standard variant: `km`, `latLngs`, `features` and the rest are always
@@ -124,10 +163,12 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
     id: null, name: row.variant_name || STANDARD_VARIANT_NAME, difficulty, desc: '',
     sortOrder: -Infinity, km, latLngs, features, ownerIds, alternativeIds: [], skipped: 0,
   }
+  const alternatives = alternativeRows.map(rowToAlternative)
   const variants = [standard, ...variantRows
     .map((v) => rowToVariant(v, v.features, v.ownerIds))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'nb'))]
-  const kms = variants.map((v) => v.km)
+    .map((v) => ({ ...v, walkKm: walkKm(v, shape, alternatives) }))
+  const kms = variants.map((v) => v.walkKm)
   return {
     id: String(row.id),
     hubId: row.hub_id ? String(row.hub_id) : null,
@@ -138,6 +179,7 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
     shape,
     direction: row.direction || '',
     km,
+    walkKm: variants[0].walkKm,
     latLngs,
     badge: badgeOf(difficulty, shape),
     features,
@@ -145,7 +187,7 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
     variantId: null,
     variantName: row.variant_name || '',
     variants,
-    alternatives: alternativeRows.map(rowToAlternative),
+    alternatives,
     kmRange: [Math.min(...kms), Math.max(...kms)],
     // Along any of its variants: which routes pass a point or a property
     anyFeatureKeys: [...new Set(variants.flatMap((v) => v.features.map((f) => f.key)))],
@@ -165,6 +207,7 @@ export const routeVariant = (route, variantId) => {
     variantId: v.id,
     difficulty,
     km: v.km,
+    walkKm: v.walkKm,
     latLngs: v.latLngs,
     features: v.features,
     ownerIds: v.ownerIds,
@@ -503,4 +546,35 @@ export const missingRouteEditFields = ({ kind, draft }) => {
   if (kind === 'route-alternative') return missingAlternativeFields(draft)
   if (kind === 'route-variant') return missingVariantFields(draft)
   return []
+}
+
+// ── Where a route starts and ends ──────────────────────────────────────────────────────────────────
+
+// The points to mark on the map, as [{ ll, label }]. A route that closes, or comes back down its own
+// stem, finishes where it started; a tur-retur is drawn one way and turns at the far end.
+export const routeEnds = ({ latLngs, shape }) => {
+  if (latLngs.length < 2) return []
+  const start = latLngs[0]
+  const end = latLngs[latLngs.length - 1]
+  const round = { ll: start, label: 'Start og slutt' }
+  if (distanceM(start, end) <= SAME_PLACE_M) return [round]
+  if (shape === 'turretur') return [round, { ll: end, label: 'Vendepunkt' }]
+  if (shape === 'rundtur' && stemOf(latLngs)) return [round]
+  return [{ ll: start, label: 'Start' }, { ll: end, label: 'Slutt' }]
+}
+
+const START_PLACE_M = 100
+
+// The parking a route starts at, if one is registered close enough
+export const startParking = (route, entries) => {
+  if (!route.latLngs.length) return null
+  const start = route.latLngs[0]
+  const distOf = (e) => Math.min(
+    distanceM(start, e.ll),
+    e.geomType === 'poly' && e.latLngs.length > 1 ? nearestOnNetwork(start, [[...e.latLngs, e.latLngs[0]]]).distM : Infinity,
+  )
+  const near = entries.filter((e) => e.type === 'parkering' && e.ll)
+    .map((entry) => ({ entry, distM: distOf(entry) }))
+    .sort((a, b) => a.distM - b.distM)[0]
+  return near && near.distM <= START_PLACE_M ? near.entry : null
 }

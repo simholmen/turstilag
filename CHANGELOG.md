@@ -25,6 +25,10 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   ([#26](https://github.com/simholmen/turstilag/issues/26))
 - Turruter: ryddigere liste. Rutene er gruppert etter turområde, hver rute tar mindre plass, og du kan søke
 - Turruter: eiendommene langs ruta står nå før «Underveis»
+- Turruter: kartet viser hvor den valgte ruta starter og slutter, og lista viser hvilken parkering den går fra
+  ([#34](https://github.com/simholmen/turstilag/issues/34))
+- Turruter: lengden er nå hele turen du går. Før manglet veien tilbake på tur-retur, og på rundturer der du går
+  samme vei tilbake til parkeringen
 - Turruter: bla til forrige og neste punkt langs ruta, uten å gå tilbake til «Underveis»
   ([#35](https://github.com/simholmen/turstilag/issues/35))
 - Turruter: når du trykker på et punkt eller en eiendom, åpnes det i Turruter i stedet for at du havner i en annen

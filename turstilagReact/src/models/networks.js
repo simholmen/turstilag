@@ -179,7 +179,7 @@ const nearestOnSegment = (p, a, b) => {
 
 // Where on the network `ll` is nearest: the part, the segment of it (from vertex `seg` to `seg + 1`)
 // and how far along that segment
-const locateOnNetwork = (ll, parts) => {
+export const locateOnNetwork = (ll, parts) => {
   let best = null
   parts.forEach((part, i) => {
     for (let j = 1; j < part.length; j += 1) {

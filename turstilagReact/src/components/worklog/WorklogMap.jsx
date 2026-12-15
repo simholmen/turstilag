@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AttributionControl, MapContainer, TileLayer, useMap, useMapEvent } from 'react-leaflet'
 import pinIcon from 'lucide-static/icons/map-pin.svg?raw'
 import { TYPES } from '../../models/worklog'
-import { DIFFICULTY, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
+import { DIFFICULTY, routeEnds, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
 import { OWNER_ICON } from '../../models/owners'
 import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath, picksStretch, restyledPart } from '../../models/networks'
 import { snapLineToStretches } from '../../models/geometry'
@@ -74,6 +74,8 @@ const ownerLabelHtml = (name, color, hi, faded, parcelName) => `
 
 const vertexHtml = (i) => `<div class="wl-vertex-pin">${i + 1}</div>`
 const midpointHtml = () => '<div class="wl-midpoint-pin"></div>'
+
+const routeEndHtml = (label) => `<div class="wl-route-end">${label}</div>`
 
 const areaIcon = (html) => L.divIcon({ className: 'wl-divicon', html, iconSize: [0, 0] })
 const entryIcon = (html, size) => L.divIcon({ className: 'wl-divicon', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
@@ -399,6 +401,12 @@ function Markers({
         line.addTo(group)
         if (hit) hit.addTo(group)
         if (selected) { casing.bringToFront(); line.bringToFront(); if (hit) hit.bringToFront() }
+        // Above the point rather than on it: there is often a parking marker to tap there
+        if (selected && !edit && !focused) {
+          routeEnds(route).forEach(({ ll, label }) => {
+            L.marker(ll, { icon: areaIcon(routeEndHtml(label)), zIndexOffset: 1200, interactive: false }).addTo(group)
+          })
+        }
       })
     }
 

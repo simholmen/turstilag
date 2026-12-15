@@ -1,5 +1,6 @@
+import { useMemo } from 'react'
 import { fmtKm, groupByArea } from '../../models/worklog'
-import { DIFFICULTY, SHAPES, routeHasDifficulty } from '../../models/routes'
+import { DIFFICULTY, SHAPES, routeHasDifficulty, startParking } from '../../models/routes'
 
 // With fewer routes than this the list is quicker to look through than to search
 const SEARCH_FROM = 8
@@ -8,13 +9,14 @@ const SEARCH_FROM = 8
 const kmText = ([min, max]) => (fmtKm(min) === fmtKm(max) ? fmtKm(min) : `${fmtKm(min)}–${fmtKm(max)}`)
 
 // Every turrute, grouped by turområde: one quiet row each, with what sets routes apart when choosing. The
-// rest is on the route's page. `query` matches the names of routes, variants and turområder. `onNewRoute`
+// rest is on the route's page. `query` matches the names of routes, variants, turområder and where they start. `onNewRoute`
 // is admin-only.
-export default function RouteList({ routes, areas, difficulty, onDifficulty, query, onQuery, onSelect, onNewRoute }) {
+export default function RouteList({ routes, areas, entries, difficulty, onDifficulty, query, onQuery, onSelect, onNewRoute }) {
   const areaName = (id) => areas.find((a) => a.id === id)?.name || ''
+  const startOf = useMemo(() => new Map(routes.map((r) => [r.id, startParking(r, entries)?.title || ''])), [routes, entries])
   const words = query.toLocaleLowerCase('nb').split(/\s+/).filter(Boolean)
   const matches = (r) => {
-    const text = [r.title, areaName(r.hubId), ...r.variants.filter((v) => v.id).map((v) => v.name)].join(' ').toLocaleLowerCase('nb')
+    const text = [r.title, areaName(r.hubId), startOf.get(r.id), ...r.variants.filter((v) => v.id).map((v) => v.name)].join(' ').toLocaleLowerCase('nb')
     return words.every((word) => text.includes(word))
   }
   const shown = routes.filter((r) => routeHasDifficulty(r, difficulty) && matches(r))
@@ -64,7 +66,7 @@ export default function RouteList({ routes, areas, difficulty, onDifficulty, que
               <span className="wl-diff-swatch" role="img" aria-label={DIFFICULTY[route.difficulty].label} title={DIFFICULTY[route.difficulty].label} style={{ background: DIFFICULTY[route.difficulty].color }} />
               <span className="wl-route-row-main">
                 <span className="wl-route-row-name">{route.title}</span>
-                <span className="wl-route-row-sub">{SHAPES[route.shape]}{route.variants.length > 1 && ` · ${route.variants.length} varianter`}</span>
+                <span className="wl-route-row-sub">{SHAPES[route.shape]}{route.variants.length > 1 && ` · ${route.variants.length} varianter`}{startOf.get(route.id) && ` · Start: ${startOf.get(route.id)}`}</span>
               </span>
               <span className="wl-route-row-km">{kmText(route.kmRange)} km</span>
             </button>
