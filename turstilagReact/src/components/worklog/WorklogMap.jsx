@@ -162,10 +162,18 @@ function Markers({
       }).addTo(group)
     }
 
-    if (layers.owners) {
+    // In Turruter an opened eiendom or point is shown alone with the route: the other points, stretches and
+    // eiendommer are left out whatever the layers say, and the opened one is drawn even if its layer is off
+    const focusing = mode === 'ruter' && !edit
+    const focusOwnerId = focusing ? ownerId : null
+    const focusEntry = focusing && !ownerId ? entries.find((e) => e.key === entryId) : null
+    const focused = Boolean(focusOwnerId || focusEntry)
+
+    if (focused ? focusOwnerId : layers.owners) {
       const editingParcelId = edit?.kind === 'parcel' ? edit.id : null
       parcels.forEach((parcel) => {
         if (parcel.id === editingParcelId) return
+        if (focusOwnerId && parcel.ownerId !== focusOwnerId) return
         const owner = owners.find((o) => o.id === parcel.ownerId)
         if (!owner || !parcel.latLngRings.length) return
         const hi = ownerId === owner.id
@@ -194,7 +202,7 @@ function Markers({
     // the selected route (Hva finnes passes entries already filtered by its sidebar too)
     const route = mode === 'ruter' && routes.find((r) => r.id === routeId)
     const along = route ? new Set(routeVariant(route, variantId).features.map((f) => f.key)) : null
-    const shown = worklogMode ? [] : entries.filter((e) => layers.kinds.includes(e.type) || along?.has(e.key))
+    const shown = worklogMode ? [] : focused ? [focusEntry].filter(Boolean) : entries.filter((e) => layers.kinds.includes(e.type) || along?.has(e.key))
 
     // Non-point features first so they sit beneath the route lines
     shown.forEach((entry) => {
@@ -397,7 +405,7 @@ function Markers({
     if (!worklogMode) {
       // Turruter always draws facilitated stretches, since they're part of reading the route lines
       const stretches = entries.filter((e) => e.geomType === 'line'
-        && (shown.includes(e) || (mode === 'ruter' && e.type === 'stiforbedring')))
+        && (shown.includes(e) || (mode === 'ruter' && !focused && e.type === 'stiforbedring')))
       stretches.forEach((entry) => {
         if (edit?.kind === 'entry' && edit.id === entry.key) return
         addStretch(group, entry, { interactive, onClick: () => onEntryClick(entry.key), faded: Boolean(edit), detailed: mode !== 'ruter' })
@@ -549,6 +557,11 @@ export default function WorklogMap({
       const ll = edit.initialLL
       return { key: `edit:${edit.kind}:${edit.id ?? 'new'}:${edit.startedAt}`, fly: ll, zoom: edit.kind === 'area' ? 14 : 16 }
     }
+    const owner = ownerId && owners.find((o) => o.id === ownerId)
+    const ownerView = owner && { key: `owner:${ownerId}`, fit: parcels.filter((p) => p.ownerId === owner.id).flatMap((p) => p.latLngRings.flat()) }
+    // In Turruter an eiendom opens on top of the route or point it was picked from
+    if (ownerView && mode === 'ruter') return ownerView
+
     const entry = entryId && entries.find((e) => e.key === entryId)
     if (entry) {
       if (entry.geomType !== 'point' && entry.latLngs.length > 1) return { key: `entry:${entryId}`, fit: entry.latLngs }
@@ -562,11 +575,7 @@ export default function WorklogMap({
     const network = networkId && networks.find((n) => n.id === networkId)
     if (network?.parts.length) return { key: `network:${networkId}`, fit: network.parts.flat() }
 
-    const owner = ownerId && owners.find((o) => o.id === ownerId)
-    if (owner) {
-      const fit = parcels.filter((p) => p.ownerId === owner.id).flatMap((p) => p.latLngRings.flat())
-      return { key: `owner:${ownerId}`, fit }
-    }
+    if (ownerView) return ownerView
 
     if (mode === 'finnes') {
       return { key: `fit:finnes:${version}`, fit: entries.map((e) => e.ll) }
