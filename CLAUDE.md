@@ -21,13 +21,16 @@ People use the production version, so changes are collected and released a few a
 - Commit or push only when the user asks. Stage only the files that belong to the change.
 - Commit messages follow the existing style: `feat: ...`, `fix: ...`, `chore: ...`.
 - Before merging into `develop`, run `npm run lint`, `npm test` and `npm run build`, and test locally.
+- Add what changed to `CHANGELOG.md` under «Klar for neste utgivelse»: in Norwegian, in words the users
+  understand, with a link to the issue if there is one.
 - Merge into `develop` only when the feature is ready to ship: everything there is released together.
 
 ### Releasing
 
 Only when the user explicitly asks for a release:
 
-1. Test `develop` locally.
+1. Test `develop` locally, and there move «Klar for neste utgivelse» in `CHANGELOG.md` to «Ute nå» with
+   the version and date.
 2. Open a pull request from `develop` to `main`, with the release notes in the description.
 3. Apply any new database migrations (see below), then merge with a merge commit, not a squash.
 4. Tag `main` (`v1.1.0`, `v1.2.0`, ...) and push the tag.
