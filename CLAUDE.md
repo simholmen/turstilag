@@ -32,7 +32,7 @@ Only when the user explicitly asks for a release:
 1. Test `develop` locally, and there move «Klar for neste utgivelse» in `CHANGELOG.md` to «Ute nå» with
    the version and date.
 2. Open a pull request from `develop` to `main`, with the release notes in the description.
-3. Apply any new database migrations (see below), then merge with a merge commit, not a squash.
+3. Follow «Sjekkliste for produksjon» in `CHANGELOG.md`: apply the migrations (see below), then merge with a merge commit, not a squash.
 4. Tag `main` (`v1.1.0`, `v1.2.0`, ...) and push the tag.
 5. Give the user a short, non-technical summary of what's new to send to the people using the app.
 
@@ -45,6 +45,8 @@ Branch `fix/<name>` from `main`, merge it into `main` through a pull request and
 
 - `supabase db push` changes the production database immediately, whatever branch you are on.
   Run it only as part of a release or urgent fix, and only after the user confirms.
+- A change with a migration lists it in `CHANGELOG.md` under «Sjekkliste for produksjon», in the same commit:
+  the file, what it does, whether it can be undone, and anything to do before or after it.
 - Test migrations against the local database first: `npx supabase migration up --local`.
 - Migrations must work with the code already in production: add tables and columns before the
   code that uses them, and drop old ones in a later release.

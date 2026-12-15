@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('../lib/supabase', () => ({ supabase: {} }))
+const rows = vi.hoisted(() => [])
+vi.mock('../lib/supabase', () => ({ supabase: { from: () => ({ select: async () => ({ data: rows, error: null }) }) } }))
 
 const {
-  DEFAULT_SNAP_M, DEFAULT_STYLE, insertNetworkVertex, NETWORK_TOOLS, networkEditDirty, networkPath, networkStyle, networkToolDraft, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkLengthM, networkNodes, partLengthM, snapToNode, withoutStretch,
+  DEFAULT_SNAP_M, DEFAULT_STYLE, LINE_COLORS, insertNetworkVertex, loadNetworks, NETWORK_TOOLS, networkEditDirty, networkPath, networkStyle, networkToolDraft, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkLengthM, networkNodes, partLengthM, snapToNode, withoutStretch,
 } = await import('./networks')
 
 // A loop with a spur: the loop is one closed part through J, the spur another part from J outwards,
@@ -145,7 +146,7 @@ describe('styles', () => {
   })
 
   it("starts a new path in the network's style, or the default where it varies", () => {
-    expect(startStyle({ segments: [seg('morkebla', 'vei')] })).toEqual({ color: 'morkebla', kind: 'vei' })
+    expect(startStyle({ segments: [seg('lilla', 'vei')] })).toEqual({ color: 'lilla', kind: 'vei' })
     expect(startStyle({ segments: [seg('bla', 'vei'), seg('rod', 'tursti')] })).toEqual({ color: DEFAULT_STYLE.color, kind: DEFAULT_STYLE.kind })
   })
 })
@@ -230,4 +231,13 @@ describe('removing a stretch', () => {
     expect(snapToNode(at(58.7715), [branch])).toEqual(at(58.7715))
     expect(snapToNode(at(58.77195), [branch], K)).toEqual(at(58.77195))
   })
+})
+
+it('reads the old dark blue as purple, and an unknown colour as the default', async () => {
+  const geometry = { type: 'LineString', coordinates: branch.map(([lat, lng]) => [lng, lat]) }
+  const segments = ['morkebla', 'lilla', 'gra', 'ukjent'].map((color) => ({ color, kind: 'tursti', geometry }))
+  rows.splice(0, rows.length, { id: 1, name: 'Lima', geometry, segments })
+  const [network] = await loadNetworks()
+  expect(network.segments.map((s) => s.color)).toEqual(['lilla', 'lilla', 'gra', DEFAULT_STYLE.color])
+  expect(network.segments.every((s) => LINE_COLORS[s.color])).toBe(true)
 })
