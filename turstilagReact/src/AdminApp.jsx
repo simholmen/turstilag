@@ -70,7 +70,7 @@ const readUrl = () => {
   const mode = MODE_IDS.includes(q.get('modus')) ? q.get('modus') : MODES[0].id
   return {
     mode,
-    point: mode === 'finnes' ? q.get('punkt') : null,
+    point: mode === 'finnes' || mode === 'ruter' ? q.get('punkt') : null,
     route: mode === 'ruter' ? q.get('rute') : null,
     variant: mode === 'ruter' && q.get('rute') ? q.get('variant') : null,
     network: mode === 'stinettverk' ? q.get('nettverk') : null,
@@ -147,6 +147,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const [openInfoGroups, setOpenInfoGroups] = useState(() => new Set())
   const [infoAreas, setInfoAreas] = useState([])
   const [difficulty, setDifficulty] = useState(null)
+  const [routeQuery, setRouteQuery] = useState('')
 
   const [edit, setEdit] = useState(null)
   const [placing, setPlacing] = useState(false)
@@ -182,7 +183,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
     : []), [layers.owners, ownerViews, infoAreas])
   const effectiveInfoSort = infoSort ?? (isMobile && geo.userLocation ? 'near' : 'type')
 
-  const point = mode === 'finnes' ? entries.find((e) => e.key === nav.point) : null
+  const point = mode === 'finnes' || mode === 'ruter' ? entries.find((e) => e.key === nav.point) : null
   const route = mode === 'ruter' ? routes.find((r) => r.id === nav.route) : null
   const network = mode === 'stinettverk' ? networks.find((n) => n.id === nav.network) : null
   const shownRoutes = difficulty ? routes.filter((r) => routeHasDifficulty(r, difficulty)) : routes
@@ -210,7 +211,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
   }, [])
 
   useEffect(() => {
-    const onPop = () => setNav(readUrl())
+    const onPop = () => {
+      setNav(readUrl())
+      setOwnerId(null)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -258,10 +262,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
     setEntryId(null)
   }, [])
 
+  // In Turruter a point opens there, over the route it was picked from; elsewhere in Hva finnes
+  const { route: navRoute, variant: navVariant } = nav
   const selectPoint = useCallback((key) => {
     setOwnerId(null)
-    navigate({ mode: 'finnes', point: key })
-  }, [navigate])
+    navigate(mode === 'ruter' ? { route: navRoute, variant: navVariant, point: key } : { mode: 'finnes', point: key })
+  }, [navigate, mode, navRoute, navVariant])
 
   // `variant` picks one of the route's variants; none is Standard
   const selectRoute = useCallback((id, variant = null) => {
@@ -360,7 +366,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
   const newRoute = () => {
     startEdit('route', null, {
-      title: '', difficulty: 'gronn', shape: 'rundtur', hub: '', climb: '', direction: '', desc: '', images: [], points: [],
+      title: '', difficulty: 'gronn', shape: 'rundtur', hub: '', direction: '', desc: '', images: [], points: [],
     }, { placing: true, initialLL: area?.ll || null })
   }
 
@@ -596,7 +602,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
       }
       if (draft.hadVariant || !draft.asVariant) return id ? 'Strekningen er oppdatert' : 'Strekningen er lagt til'
       try {
-        await saveVariant(null, { name: draft.label, difficulty: '', climb: '', desc: '', alternativeIds: [savedId] }, r)
+        await saveVariant(null, { name: draft.label, difficulty: '', desc: '', alternativeIds: [savedId] }, r)
         return 'Lagret – turgåerne kan nå velge den'
       } catch (error) {
         // The stretch itself is saved: saving again would add it twice
@@ -635,7 +641,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           setEntryId(key)
           setFilter(null)
         } else {
-          navigate({ mode: 'finnes', point: key })
+          selectPoint(key)
         }
         flash(edit.id ? 'Endringer lagret' : 'Arbeid registrert')
       } else if (edit.kind === 'area') {
@@ -729,7 +735,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
       if (edit.kind === 'entry') {
         await deleteEntry(entries.find((e) => e.key === edit.id))
         if (worklogMode) setEntryId(null)
-        else navigate({ mode: 'finnes' })
+        else navigate(mode === 'ruter' ? { route: nav.route, variant: nav.variant } : { mode: 'finnes' })
         flash('Arbeidet er slettet')
         await refresh()
       } else if (edit.kind === 'area') {
@@ -944,6 +950,23 @@ export default function AdminApp({ userEmail, onSignOut }) {
     }
 
     if (mode === 'ruter') {
+      if (point) {
+        return (
+          <PointDetail
+            entry={point}
+            areas={areas}
+            owners={ownerViews}
+            parcels={parcels}
+            routes={routes}
+            backLabel={route ? '← Tilbake til ruta' : '← Alle turruter'}
+            onBack={() => navigate({ route: nav.route, variant: nav.variant })}
+            onSelectArea={(id) => { setInfoAreas([id]); navigate({ mode: 'finnes' }) }}
+            onSelectOwner={selectOwner}
+            onSelectRoute={selectRoute}
+            onEditEntry={editEntry}
+          />
+        )
+      }
       if (route) {
         return (
           <RouteDetail
@@ -958,7 +981,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           />
         )
       }
-      return <RouteList routes={routes} difficulty={difficulty} onDifficulty={setDifficulty} onSelect={selectRoute} onNewRoute={newRoute} />
+      return <RouteList routes={routes} areas={areas} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} onNewRoute={newRoute} />
     }
 
     if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} onSelect={selectOwner} onNewOwner={newOwner} />

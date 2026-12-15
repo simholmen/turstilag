@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
 const {
-  PLANK_BG, STRETCH_STYLES, buildAlong, buildStrip, fmtTime, missingRouteFields, pointsToLineGeometry, routeHasDifficulty, routeVariant,
+  PLANK_BG, STRETCH_STYLES, buildAlong, buildStrip, missingRouteFields, pointsToLineGeometry, routeHasDifficulty, routeVariant,
   rowToRoute, stretchStyle, toLatLngLine, variantForAlternative, placeAlternative, variantsUsing, missingVariantFields, missingAlternativeFields,
   alternativeName, missingRouteEditFields, routeEditDirty, routeToolDraft, variantsOnlyUsing,
 } = await import('./routes')
@@ -38,14 +38,6 @@ describe('missingRouteFields', () => {
     expect(missingRouteFields({ title: 'x', points: [[0, 0]] })).toEqual(['rute i kartet (minst 2 punkter)'])
     expect(missingRouteFields({ title: 'x', points: [[0, 0], [1, 1]] })).toEqual([])
     expect(missingRouteFields({ title: ' ', points: [] })).toHaveLength(2)
-  })
-})
-
-describe('fmtTime', () => {
-  it('estimates walking time', () => {
-    expect(fmtTime(4, '0 m')).toBe('ca. 1 t')
-    expect(fmtTime(4, '150 m')).toBe('ca. 1 t 15')
-    expect(fmtTime(2, '')).toBe('ca. 30 min')
   })
 })
 
@@ -103,12 +95,12 @@ describe('stretch styles', () => {
 describe('variants', () => {
   const feature = (key, kind = 'gjerdeklyver') => ({ key, kind })
   const route = rowToRoute(
-    { id: 7, title: 'Kodlifjellet', difficulty: 'bla', shape: 'rundtur', km: 5.2, climb: '300 m' },
+    { id: 7, title: 'Kodlifjellet', difficulty: 'bla', shape: 'rundtur', km: 5.2 },
     [feature('a')],
     ['o1'],
     [
       { id: 2, name: 'Bratt direkte', difficulty: 'rod', sort_order: 2, km: 4.6, alternative_ids: [11], features: [feature('a'), feature('b')], ownerIds: ['o2'] },
-      { id: 1, name: 'Via nordsida', difficulty: null, climb: '350 m', sort_order: 1, km: 6.1, alternative_ids: [10, 11], features: [feature('c', 'stiforbedring')], ownerIds: [] },
+      { id: 1, name: 'Via nordsida', difficulty: null, sort_order: 1, km: 6.1, alternative_ids: [10, 11], features: [feature('c', 'stiforbedring')], ownerIds: [] },
     ],
     [{ id: 10, kind: 'avstikker', km: 0.4 }, { id: 11, kind: 'x', km: 0.9 }],
   )
@@ -129,9 +121,9 @@ describe('variants', () => {
 
   it('gives the route as a variant walks it, falling back to the route', () => {
     const steep = routeVariant(route, '2')
-    expect(steep).toMatchObject({ variantId: '2', km: 4.6, difficulty: 'rod', climb: '300 m', ownerIds: ['o2'], badge: 'Rød · Rundtur', gjerdeCount: 2 })
+    expect(steep).toMatchObject({ variantId: '2', km: 4.6, difficulty: 'rod', ownerIds: ['o2'], badge: 'Rød · Rundtur', gjerdeCount: 2 })
     const north = routeVariant(route, '1')
-    expect(north).toMatchObject({ difficulty: 'bla', climb: '350 m', stiforbedringCount: 1, gjerdeCount: 0 })
+    expect(north).toMatchObject({ difficulty: 'bla', stiforbedringCount: 1, gjerdeCount: 0 })
     expect(routeVariant(route, null)).toBe(route)
     expect(routeVariant(route, 'gone')).toBe(route)
   })

@@ -50,7 +50,7 @@ const readUrl = () => {
   const mode = MODE_IDS.includes(q.get('modus')) ? q.get('modus') : MODES[0].id
   return {
     mode,
-    point: mode === 'finnes' ? q.get('punkt') : null,
+    point: mode === 'finnes' || mode === 'ruter' ? q.get('punkt') : null,
     route: mode === 'ruter' ? q.get('rute') : null,
     variant: mode === 'ruter' && q.get('rute') ? q.get('variant') : null,
     network: mode === 'stinettverk' ? q.get('nettverk') : null,
@@ -86,6 +86,7 @@ function App() {
   const [openInfoGroups, setOpenInfoGroups] = useState(() => new Set())
   const [infoAreas, setInfoAreas] = useState([])
   const [difficulty, setDifficulty] = useState(null)
+  const [routeQuery, setRouteQuery] = useState('')
   const [noDataDismissed, setNoDataDismissed] = useState(false)
   // Mobile only: fold the bottom panel away so the map fills the screen. Remembers the selection
   // it was folded on, so picking something else on the map opens the panel again.
@@ -117,7 +118,7 @@ function App() {
   // On mobile "Nærmest meg" is the default once a position is known
   const effectiveInfoSort = infoSort ?? (isMobile && geo.userLocation ? 'near' : 'type')
 
-  const point = mode === 'finnes' ? entries.find((e) => e.key === nav.point) : null
+  const point = mode === 'finnes' || mode === 'ruter' ? entries.find((e) => e.key === nav.point) : null
   const route = mode === 'ruter' ? routes.find((r) => r.id === nav.route) : null
   const network = mode === 'stinettverk' ? networks.find((n) => n.id === nav.network) : null
   const shownRoutes = difficulty ? routes.filter((r) => routeHasDifficulty(r, difficulty)) : routes
@@ -132,7 +133,10 @@ function App() {
   }, [])
 
   useEffect(() => {
-    const onPop = () => setNav(readUrl())
+    const onPop = () => {
+      setNav(readUrl())
+      setOwnerId(null)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -162,10 +166,12 @@ function App() {
     setEntryId(null)
   }, [])
 
+  // In Turruter a point opens there, over the route it was picked from; elsewhere in Hva finnes
+  const { route: navRoute, variant: navVariant } = nav
   const selectPoint = useCallback((key) => {
     setOwnerId(null)
-    navigate({ mode: 'finnes', point: key })
-  }, [navigate])
+    navigate(mode === 'ruter' ? { route: navRoute, variant: navVariant, point: key } : { mode: 'finnes', point: key })
+  }, [navigate, mode, navRoute, navVariant])
 
   // `variant` picks one of the route's variants; none is Standard
   const selectRoute = useCallback((id, variant = null) => {
@@ -264,6 +270,22 @@ function App() {
     }
 
     if (mode === 'ruter') {
+      if (point) {
+        return (
+          <PointDetail
+            entry={point}
+            areas={areas}
+            owners={ownerViews}
+            parcels={parcels}
+            routes={routes}
+            backLabel={route ? '← Tilbake til ruta' : '← Alle turruter'}
+            onBack={() => navigate({ route: nav.route, variant: nav.variant })}
+            onSelectArea={(id) => { setInfoAreas([id]); navigate({ mode: 'finnes' }) }}
+            onSelectOwner={selectOwner}
+            onSelectRoute={selectRoute}
+          />
+        )
+      }
       if (route) {
         return (
           <RouteDetail
@@ -277,7 +299,7 @@ function App() {
           />
         )
       }
-      return <RouteList routes={routes} difficulty={difficulty} onDifficulty={setDifficulty} onSelect={selectRoute} />
+      return <RouteList routes={routes} areas={areas} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} />
     }
 
     if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} onSelect={selectOwner} />

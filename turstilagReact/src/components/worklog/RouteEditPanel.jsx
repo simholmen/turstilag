@@ -67,11 +67,6 @@ export function RouteInfoFields({ draft, areas, tried, onChange, onUploadingChan
       )}
 
       <label className="wl-field">
-        <span className="wl-label">Stigning</span>
-        <input className="wl-input" value={draft.climb} onChange={set('climb')} placeholder="140 m" />
-      </label>
-
-      <label className="wl-field">
         <span className="wl-label">Gårretning</span>
         <input className="wl-input" value={draft.direction} onChange={set('direction')} placeholder="med klokka fra parkeringen" />
       </label>

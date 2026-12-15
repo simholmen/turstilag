@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fmtKm } from '../../models/worklog'
 import {
-  ALTERNATIVE_KINDS, ALTERNATIVE_SNAP_M, DIFFICULTY, alternativeName, fmtTime, placeAlternative, previewVariant, variantsOnlyUsing, variantsUsing,
+  ALTERNATIVE_KINDS, ALTERNATIVE_SNAP_M, DIFFICULTY, alternativeName, placeAlternative, previewVariant, variantsOnlyUsing, variantsUsing,
 } from '../../models/routes'
 import GeometryDrawField from '../worklog/GeometryDrawField'
 
@@ -105,7 +105,6 @@ export function VariantEditForm({ edit, route, tried, onChange }) {
   }, [route, tickedKey, onChange])
 
   const toggle = (id) => onChange({ alternativeIds: ticked.includes(id) ? ticked.filter((x) => x !== id) : [...ticked, id] })
-  const climb = draft.climb.trim() || route.climb
   const preview = ticked.length ? draft.preview : null
 
   return (
@@ -141,7 +140,7 @@ export function VariantEditForm({ edit, route, tried, onChange }) {
           <div className="wl-place-row">
             <span className="wl-place-text">
               {previewError || (preview?.skipped ? 'Noen av strekningene overlapper – fjern en av dem' : preview
-                ? `${fmtKm(preview.km)} km · ${fmtTime(preview.km, climb)} (Standard: ${fmtKm(route.km)} km)`
+                ? `${fmtKm(preview.km)} km (Standard: ${fmtKm(route.km)} km)`
                 : 'Velg strekninger for å se lengden')}
             </span>
           </div>
@@ -160,12 +159,6 @@ export function VariantEditForm({ edit, route, tried, onChange }) {
             ))}
           </div>
         </div>
-
-        <label className="wl-field">
-          <span className="wl-label">Stigning</span>
-          <input className="wl-input" value={draft.climb} onChange={set('climb')} placeholder={route.climb || '350 m'} />
-          <span className="wl-hint">Står den tom, brukes rutas{route.climb ? ` (${route.climb})` : ''}.</span>
-        </label>
 
         <label className="wl-field">
           <span className="wl-label">Kort beskrivelse</span>

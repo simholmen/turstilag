@@ -23,6 +23,13 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   - Grå: ikke merket sti
 - Kartet: «Skjul alle punkter» slår av alle punkttypene med ett trykk, og «Vis alle punkter» slår dem på igjen
   ([#26](https://github.com/simholmen/turstilag/issues/26))
+- Turruter: ryddigere liste. Rutene er gruppert etter turområde, hver rute tar mindre plass, og du kan søke
+- Turruter: eiendommene langs ruta står nå før «Underveis»
+- Turruter: når du trykker på et punkt eller en eiendom, åpnes det i Turruter i stedet for at du havner i en annen
+  fane, og kartet viser bare det du valgte sammen med ruta
+- Turruter: tid, stigning og samlet lengde for alle rutene er fjernet. Stigning var ikke fylt ut på noen ruter,
+  og tiden ble regnet ut fra den
+  ([#27](https://github.com/simholmen/turstilag/issues/27))
 
 **For admin**
 

@@ -1,22 +1,12 @@
 import { networkLengthM, startStyle } from '../../models/networks'
 import { plural } from '../../models/owners'
-import { fmtDist } from '../../models/worklog'
+import { fmtDist, groupByArea } from '../../models/worklog'
 import { LineSwatch } from './StylePicker'
-
-const NO_AREA = 'Uten turområde'
 
 // Every stinettverk, grouped by turområde and by name within it; the ones without a turområde last.
 // `onNewNetwork` is admin-only.
 export default function NetworkList({ networks, areas, onSelect, onNewNetwork }) {
-  const areaName = (id) => areas.find((a) => a.id === id)?.name
-  const groups = new Map()
-  networks.forEach((n) => {
-    const name = areaName(n.hubId) || NO_AREA
-    groups.set(name, [...(groups.get(name) || []), n])
-  })
-  const sorted = [...groups.entries()]
-    .sort(([a], [b]) => (a === NO_AREA) - (b === NO_AREA) || a.localeCompare(b, 'nb'))
-    .map(([name, list]) => [name, list.sort((a, b) => a.name.localeCompare(b.name, 'nb'))])
+  const sorted = groupByArea(networks, areas, (n) => n.name)
 
   return (
     <>

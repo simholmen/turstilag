@@ -772,10 +772,15 @@ textarea {
 
 
 
-.wl-stats-3 {
-  grid-template-columns: repeat(3, 1fr);
+.wl-stats-1 {
+  grid-template-columns: 1fr;
 }
 
+.wl-stats-1 > div {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+}
 
 .wl-owner-swatch-box {
   width: 60px;
@@ -2825,36 +2830,60 @@ textarea.wl-input {
   padding-left: 10px;
 }
 
-.wl-route-thumb {
-  position: relative;
+.wl-route-group {
+  margin: 10px var(--pad) 24px;
 }
 
-.wl-route-thumb::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 6px;
-  background: var(--diff);
+.wl-route-group > .wl-label {
+  margin: 0;
+  padding-bottom: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--line);
 }
 
-.wl-route-badges {
-  display: flex;
-  gap: 6px;
-}
-
-.wl-route-badge {
-  display: inline-flex;
+.wl-route-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
-  gap: 4px;
-  font: 600 11px var(--mono);
-  padding: 2px 7px 2px 4px;
-  border-radius: 4px;
-  color: #fff;
+  min-height: 52px;
+  padding: 7px 6px;
+  border: none;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.wl-route-badge .wl-ico {
-  width: 13px;
-  height: 13px;
+.wl-route-row:hover {
+  background: var(--hover);
+}
+
+.wl-route-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wl-route-row-name {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.wl-route-row-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.wl-route-row-km {
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 /* === RouteDetail + AlongStrip === */
@@ -3001,8 +3030,7 @@ textarea.wl-input {
 
   .wl-mode-finnes .wl-info-row,
   .wl-mode-finnes .wl-underveis-row,
-  .wl-mode-ruter .wl-underveis-row,
-  .wl-mode-ruter .wl-route-row {
+  .wl-mode-ruter .wl-underveis-row {
     min-height: 64px;
   }
 
@@ -3487,12 +3515,6 @@ textarea.wl-input {
 
 .wl-variant-stats {
   white-space: nowrap;
-}
-
-.wl-route-badge-plain {
-  padding: 2px 7px;
-  color: var(--ink-2);
-  background: var(--stone);
 }
 
 /* Admin: alternative stretches and variants of a route */

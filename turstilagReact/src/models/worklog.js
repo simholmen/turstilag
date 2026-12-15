@@ -392,3 +392,17 @@ export const missingFields = ({ kind, draft }) => {
   if (!draft.ll) missing.push('plassering')
   return missing
 }
+
+const NO_AREA = 'Uten turområde'
+
+// Routes or stinettverk as [area name, items] by turområde, both by name; those without a turområde last
+export const groupByArea = (items, areas, nameOf) => {
+  const groups = new Map()
+  items.forEach((item) => {
+    const name = areas.find((a) => a.id === item.hubId)?.name || NO_AREA
+    groups.set(name, [...(groups.get(name) || []), item])
+  })
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === NO_AREA) - (b === NO_AREA) || a.localeCompare(b, 'nb'))
+    .map(([name, list]) => [name, list.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'nb'))])
+}
