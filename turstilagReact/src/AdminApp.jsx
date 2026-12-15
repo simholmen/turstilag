@@ -20,9 +20,9 @@ import {
   moveVariant, nearestOnRoute, routeHasDifficulty, saveAlternative, saveRoute, saveVariant,
 } from './models/routes'
 import {
-  DEFAULT_STYLE, START_SNAP_M, addPath, deleteNetwork, insertNetworkVertex, missingNetworkFields, moveNetworkVertex, nearestOnNetwork,
-  networkPath, networkStyle, readSnapM, removePart, saveNetwork, setNetworkGeometry, setNetworkStyle, setNetworkStyleAll,
-  startStyle, storeSnapM,
+  DEFAULT_STYLE, NETWORK_TOOLS, START_SNAP_M, addPath, deleteNetwork, insertNetworkVertex, missingNetworkFields, moveNetworkVertex,
+  nearestOnNetwork, networkEditDirty, networkPath, networkStyle, networkToolDraft, picksStretch, readSnapM, removePart, removeStretch, saveNetwork,
+  setNetworkGeometry, setNetworkStyle, setNetworkStyleAll, snapToNode, storeSnapM,
 } from './models/networks'
 import { DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
 import {
@@ -48,6 +48,7 @@ import { OwnerEditFooter, OwnerEditForm } from './components/worklog/EditOwnerPa
 import { RouteEditFooter, RouteEditForm } from './components/worklog/RouteEditPanel'
 import NetworkList from './components/networks/NetworkList'
 import NetworkDetail from './components/networks/NetworkDetail'
+import UnsavedDialog from './components/networks/UnsavedDialog'
 import { NetworkEditFooter, NetworkEditForm } from './components/networks/NetworkEditPanel'
 
 // Same order as the public page; Stinettverk, the first, is what it opens on
@@ -106,8 +107,8 @@ const isRouteEdit = (edit) => edit?.kind === 'route'
 // 'route-alternative' (an alternative stretch drawn from the route) and 'route-variant' (a variant made of
 // them). Both belong to the route in draft.routeId.
 const isRouteSubEdit = (edit) => edit?.kind === 'route-alternative' || edit?.kind === 'route-variant'
-// 'network' (name etc. — plus the first path when new, or its lines to drag when not), 'network-path',
-// 'network-style' (a stretch between two clicks given a colour and line type) and 'network-remove'
+// 'network' (name etc. — plus the first path when new), or another of the stinettverk editor's tools
+// (NETWORK_TOOLS)
 const isNetworkEdit = (edit) => Boolean(edit?.kind?.startsWith('network'))
 
 // A network edit draws a path when it adds one: always for 'network-path', and for a new network
@@ -183,6 +184,18 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const network = mode === 'stinettverk' ? networks.find((n) => n.id === nav.network) : null
   const shownRoutes = difficulty ? routes.filter((r) => routeHasDifficulty(r, difficulty)) : routes
 
+  // The network open in the editor, and whether the open tool has something unsaved
+  const editedNetwork = isNetworkEdit(edit) && edit.id ? networks.find((n) => n.id === edit.id) : null
+  const unsavedNetworkEdit = Boolean(editedNetwork) && networkEditDirty(edit, editedNetwork)
+
+  // Closing the tab or following a link away: the browser asks in its own words
+  useEffect(() => {
+    if (!unsavedNetworkEdit) return undefined
+    const warn = (event) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [unsavedNetworkEdit])
+
   const navigate = useCallback((patch) => {
     setNav((prev) => {
       const next = { ...prev, point: null, route: null, variant: null, network: null, ...patch }
@@ -227,8 +240,6 @@ export default function AdminApp({ userEmail, onSignOut }) {
     setFilter(null)
     cancelEdit()
   }
-
-  const changeMode = useCallback((next) => navigate({ mode: next }), [navigate])
 
   const selectArea = useCallback((id) => {
     setAreaId(id)
@@ -382,23 +393,35 @@ export default function AdminApp({ userEmail, onSignOut }) {
     startEdit('network', null, { name: '', hub: '', desc: '', points: [], ...DEFAULT_STYLE }, { placing: true, initialLL: area?.ll || null })
   }
 
-  // The colour/type pickers show the network's own where it has one throughout, else nothing chosen;
-  // picking one sets it for the whole network on save
-  const editNetwork = (n, { focusName = false } = {}) => startEdit('network', n.id, {
-    name: n.name, hub: n.hubId || '', desc: n.desc, ...networkStyle(n), focusName,
-    segments: n.segments.map((s) => ({ ...s, line: s.line.map((ll) => [...ll]) })),
-  }, { placing: false })
+  // Opens one of the stinettverk editor's tools on an existing network
+  const openNetworkTool = (n, tool, options = {}) => {
+    const draft = networkToolDraft(tool, n, options)
+    startEdit(tool, n.id, draft, { placing: tool === 'network-path' || picksStretch({ kind: tool, draft }) })
+  }
 
-  const addNetworkPath = (n) => startEdit('network-path', n.id, { points: [], ...startStyle(n) }, { placing: true })
+  // `to` is { tool, whole }, { mode } for another of the main tabs, or {} to close the editor
+  const goToNetworkTool = (n, to) => {
+    if (to.tool && n) openNetworkTool(n, to.tool, to)
+    else cancelEdit()
+    if (to.mode) navigate({ mode: to.mode })
+  }
 
-  const markNetworkStretch = (n) => startEdit('network-style', n.id, { from: null, to: null, ...startStyle(n) }, { placing: true })
+  // Leaving a tool with something unsaved keeps it open with `leaveTo` set, which shows UnsavedDialog
+  const leaveNetworkTool = (to) => {
+    if (unsavedNetworkEdit) setEdit((prev) => prev && { ...prev, leaveTo: to })
+    else goToNetworkTool(editedNetwork, to)
+  }
+
+  const changeMode = (next) => {
+    if (next === mode) return
+    if (unsavedNetworkEdit) leaveNetworkTool({ mode: next })
+    else navigate({ mode: next })
+  }
 
   const restartStretch = () => {
     updateDraft({ from: null, to: null })
     setPlacing(true)
   }
-
-  const removeNetworkPart = (n) => startEdit('network-remove', n.id, { part: null }, { placing: false })
 
   // "Legg til sti" starts on the network: the first vertex goes onto its nearest line, or nowhere if
   // the click is too far off. The rest stay where they are put, so a path can run close to the network
@@ -447,14 +470,15 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
   const handlePlace = useCallback((ll) => {
     // Marking a stretch: two clicks on the network, its start and its end
-    if (edit?.kind === 'network-style') {
+    if (edit && picksStretch(edit)) {
       const target = networks.find((n) => n.id === edit.id)
       const near = target && nearestOnNetwork(ll, target.parts)
       if (!near || near.distM > START_SNAP_M) {
         flash('Trykk på en sti i nettverket')
         return
       }
-      updateDraft(edit.draft.from ? { to: near.ll } : { from: near.ll })
+      const at = edit.kind === 'network-remove' ? snapToNode(near.ll, target.parts, edit.draft.from) : near.ll
+      updateDraft(edit.draft.from ? { to: at } : { from: at })
       if (edit.draft.from) setPlacing(false)
       return
     }
@@ -503,6 +527,43 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const finishDrawing = () => setPlacing(false)
   // Clicking the first vertex of a polygon with enough corners closes it
   const handleCloseShape = useCallback(() => setPlacing(false), [])
+
+  // Saves what the open tool changed on network `n`. Returns the message to show.
+  const saveNetworkTool = async (n, { kind, draft }) => {
+    if (kind === 'network-path') {
+      await addPath(n.id, draft.points, snapM, { color: draft.color, kind: draft.kind })
+      return 'Stien er lagt til i nettverket'
+    }
+    if (kind === 'network-style' && draft.whole) {
+      // Only what was changed, so picking a colour leaves the line types as they are per stretch
+      const had = networkStyle(n)
+      await setNetworkStyleAll(n.id, {
+        color: draft.color !== had.color ? draft.color : null,
+        kind: draft.kind !== had.kind ? draft.kind : null,
+      })
+      return 'Stinettverket er oppdatert'
+    }
+    if (picksStretch({ kind, draft })) {
+      const path = networkPath(n.parts, draft.from, draft.to)
+      if (!path) throw new Error('Fant ingen vei langs nettverket mellom de to punktene')
+      if (kind === 'network-remove') {
+        await removeStretch(n, path)
+        return 'Strekningen er fjernet'
+      }
+      await setNetworkStyle(n.id, path, { color: draft.color, kind: draft.kind })
+      return 'Strekningen er oppdatert'
+    }
+    if (kind === 'network-shape') {
+      await setNetworkGeometry(n.id, draft.segments, snapM)
+      return 'Linjene er lagret'
+    }
+    if (kind === 'network-remove') {
+      await removePart(n.id, draft.part, snapM)
+      return 'Biten er fjernet'
+    }
+    await saveNetwork(n, draft)
+    return 'Stinettverket er oppdatert'
+  }
 
   const handleSave = async () => {
     const missing = edit.kind === 'owner' ? missingOwnerFields(edit.draft)
@@ -580,51 +641,27 @@ export default function AdminApp({ userEmail, onSignOut }) {
         await refreshRoutes()
         selectRoute(r.id, id)
         flash(edit.id ? 'Varianten er oppdatert' : 'Ny variant opprettet')
+      } else if (isNetworkEdit(edit) && edit.id) {
+        const message = await saveNetworkTool(networks.find((n) => n.id === edit.id), edit)
+        // The editor stays open, on the tool asked for or a fresh go at the same one
+        const fresh = (await refreshNetworks())?.find((n) => n.id === edit.id)
+        const { color, kind } = edit.draft
+        goToNetworkTool(fresh, edit.leaveTo || { tool: edit.kind, whole: edit.draft.whole, style: color && kind ? { color, kind } : undefined })
+        flash(message)
+        return
       } else if (edit.kind === 'network') {
-        const original = edit.id ? networks.find((n) => n.id === edit.id) : null
-        const first = edit.draft.points?.[0]
-        const draft = { ...edit.draft, hub: edit.draft.hub || (first ? nearestArea(areas, first) : '') || '' }
-        const id = await saveNetwork(original, draft)
-        if (!original) {
-          try {
-            await addPath(id, edit.draft.points, snapM, { color: edit.draft.color, kind: edit.draft.kind })
-          } catch (error) {
-            // Don't leave an empty network behind when its first path couldn't be saved
-            await deleteNetwork({ id }).catch(() => {})
-            throw error
-          }
-        } else {
-          // Only send the lines back when a vertex was actually moved, so a rename never re-merges them
-          if (JSON.stringify(edit.draft.segments) !== JSON.stringify(original.segments)) await setNetworkGeometry(id, edit.draft.segments, snapM)
-          // …and the style only when one was picked that differs from what the network had throughout
-          const had = networkStyle(original)
-          const style = {
-            color: edit.draft.color && edit.draft.color !== had.color ? edit.draft.color : null,
-            kind: edit.draft.kind && edit.draft.kind !== had.kind ? edit.draft.kind : null,
-          }
-          if (style.color || style.kind) await setNetworkStyleAll(id, style)
+        const draft = { ...edit.draft, hub: edit.draft.hub || nearestArea(areas, edit.draft.points[0]) || '' }
+        const id = await saveNetwork(null, draft)
+        try {
+          await addPath(id, edit.draft.points, snapM, { color: edit.draft.color, kind: edit.draft.kind })
+        } catch (error) {
+          // Don't leave an empty network behind when its first path couldn't be saved
+          await deleteNetwork({ id }).catch(() => {})
+          throw error
         }
         await refreshNetworks()
         selectNetwork(id)
-        flash(edit.id ? 'Stinettverket er oppdatert' : 'Nytt stinettverk opprettet')
-      } else if (edit.kind === 'network-path') {
-        await addPath(edit.id, edit.draft.points, snapM, { color: edit.draft.color, kind: edit.draft.kind })
-        await refreshNetworks()
-        selectNetwork(edit.id)
-        flash('Stien er lagt til i nettverket')
-      } else if (edit.kind === 'network-style') {
-        const target = networks.find((n) => n.id === edit.id)
-        const path = networkPath(target.parts, edit.draft.from, edit.draft.to)
-        if (!path) throw new Error('Fant ingen vei langs nettverket mellom de to punktene')
-        await setNetworkStyle(edit.id, path, { color: edit.draft.color, kind: edit.draft.kind })
-        await refreshNetworks()
-        selectNetwork(edit.id)
-        flash('Strekningen er oppdatert')
-      } else if (edit.kind === 'network-remove') {
-        await removePart(edit.id, edit.draft.part, snapM)
-        await refreshNetworks()
-        selectNetwork(edit.id)
-        flash('Biten er fjernet')
+        flash('Nytt stinettverk opprettet')
       } else {
         const original = edit.id ? parcels.find((p) => p.id === edit.id) : null
         await saveParcel(original, edit.draft)
@@ -729,6 +766,8 @@ export default function AdminApp({ userEmail, onSignOut }) {
           snapM={snapM}
           onSnapM={changeSnapM}
           onRestartStretch={restartStretch}
+          onLeave={leaveNetworkTool}
+          saving={saving}
           placing={placing}
           tried={tried}
           onCancel={cancelEdit}
@@ -817,22 +856,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
             network={network}
             areas={areas}
             onBack={() => navigate({ mode: 'stinettverk' })}
-            onEdit={() => editNetwork(network)}
-            onRename={() => editNetwork(network, { focusName: true })}
-            onDelete={async () => {
-              try {
-                await deleteNetwork(network)
-                navigate({ mode: 'stinettverk' })
-                flash('Stinettverket er slettet')
-                await refreshNetworks()
-              } catch (error) {
-                console.error('Deleting failed:', error)
-                flash(`Kunne ikke slette: ${errorMessage(error)}`)
-              }
-            }}
-            onAddPath={() => addNetworkPath(network)}
-            onMarkStretch={() => markNetworkStretch(network)}
-            onRemovePart={() => removeNetworkPart(network)}
+            onEdit={() => openNetworkTool(network, NETWORK_TOOLS[0].kind)}
           />
         )
       }
@@ -971,6 +995,8 @@ export default function AdminApp({ userEmail, onSignOut }) {
             ) : isNetworkEdit(edit) ? (
               <NetworkEditFooter
                 edit={edit}
+                network={editedNetwork}
+                onLeave={leaveNetworkTool}
                 tried={tried}
                 saving={saving}
                 confirmDelete={confirmDelete}
@@ -1085,7 +1111,6 @@ export default function AdminApp({ userEmail, onSignOut }) {
             <div className="wl-map-actions">
               {(mode === 'finnes' || worklogMode) && <button type="button" className="wl-map-btn dark" onClick={newEntry}>+ Nytt punkt</button>}
               {mode === 'ruter' && <button type="button" className="wl-map-btn" onClick={newRoute}>+ Ny turrute</button>}
-              {mode === 'stinettverk' && network && <button type="button" className="wl-map-btn dark" onClick={() => addNetworkPath(network)}>+ Legg til sti</button>}
               {mode === 'stinettverk' && <button type="button" className="wl-map-btn" onClick={newNetwork}>+ Nytt stinettverk</button>}
               {worklogMode && <button type="button" className="wl-map-btn" onClick={newArea}>+ Nytt område</button>}
               {(worklogMode || mode === 'grunneiere') && <button type="button" className="wl-map-btn" onClick={newOwner}>+ Ny eiendom</button>}
@@ -1096,19 +1121,20 @@ export default function AdminApp({ userEmail, onSignOut }) {
             <div className={`wl-place-banner ${placing ? 'active' : ''}`}>
               <span>{placing && edit.kind === 'network-path' && drawCount === 0
                 ? 'Trykk på en sti i nettverket for å starte'
+                : placing && drawCount === 0
+                ? 'Klikk i kartet for å starte'
                 : placing
-                ? `${drawCount} punkter · klikk i kartet for å legge til${drawGeom === 'poly' && drawCount >= GEOM_MIN.poly ? ', eller klikk første punkt for å lukke' : ''}`
-                : `${drawCount} punkter plassert`}</span>
+                ? `${drawCount} ${drawCount === 1 ? 'punkt' : 'punkter'} · klikk i kartet for å legge til${drawGeom === 'poly' && drawCount >= GEOM_MIN.poly ? ', eller klikk første punkt for å lukke' : ''}`
+                : drawCount ? `${drawCount} punkter plassert · husk å lagre` : 'Ikke tegnet'}</span>
               {placing && drawCount > 0 && <button type="button" onClick={undoPoint}>Angre siste</button>}
-              {placing
-                ? <button type="button" disabled={drawCount < GEOM_MIN[drawGeom]} onClick={finishDrawing}>Fullfør</button>
-                : <button type="button" onClick={restartDrawing}>Tegn på nytt</button>}
+              {placing && drawCount >= GEOM_MIN[drawGeom] && <button type="button" onClick={finishDrawing}>Fullfør</button>}
+              {!placing && <button type="button" onClick={restartDrawing}>{drawCount ? 'Tegn på nytt' : 'Tegn i kartet'}</button>}
             </div>
-          ) : edit?.kind === 'network' && edit.id ? (
+          ) : edit?.kind === 'network-shape' ? (
             <div className="wl-place-banner active">
               <span>Dra punktene for å flytte linjene</span>
             </div>
-          ) : edit?.kind === 'network-style' ? (
+          ) : edit && picksStretch(edit) ? (
             <div className={`wl-place-banner ${placing ? 'active' : ''}`}>
               <span>{!edit.draft.from ? 'Trykk der strekningen starter' : !edit.draft.to ? 'Trykk der strekningen slutter' : 'Strekning valgt'}</span>
               {!placing && <button type="button" onClick={restartStretch}>Velg på nytt</button>}
@@ -1127,6 +1153,17 @@ export default function AdminApp({ userEmail, onSignOut }) {
           {toast && <div className="wl-toast">✓ {toast}</div>}
         </WorklogMap>
       </div>
+
+      {edit?.leaveTo && (
+        <UnsavedDialog
+          edit={edit}
+          saving={saving}
+          saveError={saveError}
+          onSave={handleSave}
+          onStay={() => setEdit((prev) => prev && { ...prev, leaveTo: null })}
+          onDiscard={() => goToNetworkTool(editedNetwork, edit.leaveTo)}
+        />
+      )}
     </div>
   )
 }

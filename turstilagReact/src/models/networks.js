@@ -245,6 +245,53 @@ export const networkPath = (parts, from, to) => {
   return path.length >= 2 && partLengthM(path) > 0 ? path : null
 }
 
+// How close to a line's end a click counts as the end itself when choosing what to remove
+const END_SNAP_M = 8
+
+// A click on the network moved onto the junction or dead end beside it, so removing up to one doesn't
+// leave a stub of a few metres. Stays put if that is where the stretch's other end already is.
+export const snapToNode = (ll, parts, other = null) => {
+  const near = networkNodes(parts)
+    .map((n) => ({ ll: n.ll, distM: distanceM(ll, n.ll) }))
+    .filter((n) => n.distM <= END_SNAP_M && !(other && nodeKey(n.ll) === nodeKey(other)))
+    .sort((a, b) => a.distM - b.distM)[0]
+  return near ? near.ll : ll
+}
+
+// `segments` without the stretch along `path` (a networkPath), each keeping its style; one cut in the
+// middle becomes two. Segments and parts don't share every vertex (a style can change between two), so
+// this goes by distance: an edge is cut where the path's ends lie on it, and the pieces on the path go.
+const ON_PATH_M = 0.2
+export const withoutStretch = (segments, path) => {
+  const onPath = (ll) => nearestOnNetwork(ll, [path]).distM <= ON_PATH_M
+  const ends = [path[0], path[path.length - 1]]
+  return segments.flatMap((segment) => {
+    const lines = []
+    let current = null
+    segment.line.slice(1).forEach((b, i) => {
+      const a = segment.line[i]
+      const cuts = ends
+        .map((end) => nearestOnSegment(end, a, b))
+        .filter(({ q, t }, j) => t > 0 && t < 1 && distanceM(q, ends[j]) <= ON_PATH_M)
+        .sort((x, y) => x.t - y.t)
+        .map(({ q }) => q)
+      const points = [a, ...cuts, b]
+      points.slice(1).forEach((to, j) => {
+        const from = points[j]
+        if (onPath(from) && onPath(to) && onPath([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2])) {
+          current = null
+        } else if (current) {
+          current.push(to)
+        } else {
+          current = [from, to]
+          lines.push(current)
+        }
+      })
+    })
+    return lines.filter((line) => partLengthM(line) > ON_PATH_M).map((line) => ({ ...segment, line }))
+  })
+}
+
 // Length of one part or stretch, shown while choosing one — the network as a whole has none
 export const partLengthM = (part) => part.slice(1).reduce((sum, ll, i) => sum + distanceM(part[i], ll), 0)
 
@@ -333,9 +380,53 @@ export const removePart = async (networkId, index, snapM = DEFAULT_SNAP_M) => {
   if (error) throw error
 }
 
+// Removes the stretch along `path`. Saved without snapping, or the new loose ends could be tied back
+// together across a short gap.
+export const removeStretch = async (network, path) => {
+  const segments = withoutStretch(network.segments, path)
+  if (!segments.length) throw new Error('Dette er hele stinettverket. Slett det under «Navn og info» i stedet.')
+  await setNetworkGeometry(network.id, segments, 0)
+}
+
 export const deleteNetwork = async (network) => {
   const { error } = await supabase.from('trail_networks').delete().eq('id', network.id)
   if (error) throw error
+}
+
+// The tools of the stinettverk editor, in the order shown. Each is an edit kind of its own, because the
+// database applies one change at a time and may re-join the lines after it.
+export const NETWORK_TOOLS = [
+  { kind: 'network-path', label: 'Legg til sti' },
+  { kind: 'network-style', label: 'Farge og type' },
+  { kind: 'network-shape', label: 'Flytt punkter' },
+  { kind: 'network-remove', label: 'Fjern sti' },
+  { kind: 'network', label: 'Navn og info' },
+]
+
+// The tools that work on a stretch between two clicks, unless set to `whole`
+export const picksStretch = ({ kind, draft }) => (kind === 'network-style' || kind === 'network-remove') && !draft.whole
+
+// What a tool starts from. `whole` makes 'network-style' apply to the whole network instead of a stretch,
+// and 'network-remove' to one part, from junction to junction;
+// `style` carries the last used colour and line type over to the next path or stretch.
+export const networkToolDraft = (tool, network, { whole = false, style } = {}) => {
+  if (tool === 'network-path') return { points: [], ...(style || startStyle(network)) }
+  if (tool === 'network-style') {
+    return whole ? { whole, ...networkStyle(network) } : { whole, from: null, to: null, ...(style || startStyle(network)) }
+  }
+  if (tool === 'network-shape') return { segments: network.segments.map((s) => ({ ...s, line: s.line.map((ll) => [...ll]) })) }
+  if (tool === 'network-remove') return whole ? { whole, part: null } : { whole, from: null, to: null }
+  return { name: network.name, hub: network.hubId || '', desc: network.desc }
+}
+
+// Whether leaving the tool would lose something. A colour picked for a path or stretch that isn't drawn
+// yet doesn't count.
+export const networkEditDirty = (edit, network) => {
+  const { kind, draft } = edit
+  if (kind === 'network-path') return draft.points.length > 0
+  if (picksStretch(edit)) return Boolean(draft.from)
+  if (kind === 'network-remove') return draft.part != null
+  return JSON.stringify(draft) !== JSON.stringify(networkToolDraft(kind, network, { whole: draft.whole }))
 }
 
 const PATH_FIELD = 'sti (minst 2 punkter)'
@@ -345,9 +436,9 @@ export const missingNetworkFields = (edit) => {
   const missing = []
   if (kind === 'network' && !draft.name.trim()) missing.push('navn')
   if ((kind === 'network-path' || (kind === 'network' && !id)) && (draft.points || []).length < 2) missing.push(PATH_FIELD)
-  if (kind === 'network-remove' && draft.part == null) missing.push('bit å fjerne')
-  if (kind === 'network' && id && draft.segments && !draft.segments.some((s) => s.line.length >= 2)) missing.push(PATH_FIELD)
-  if (kind === 'network-style' && (!draft.from || !draft.to)) missing.push('strekning (trykk to steder på nettverket)')
-  if (kind === 'network-style' && (!draft.color || !draft.kind)) missing.push('farge og linjetype')
+  if (kind === 'network-remove' && draft.whole && draft.part == null) missing.push('bit å fjerne')
+  if (kind === 'network-shape' && !draft.segments.some((s) => s.line.length >= 2)) missing.push(PATH_FIELD)
+  if (picksStretch(edit) && (!draft.from || !draft.to)) missing.push('strekning (trykk to steder på nettverket)')
+  if (kind === 'network-style' && !draft.whole && (!draft.color || !draft.kind)) missing.push('farge og linjetype')
   return missing
 }
