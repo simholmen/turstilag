@@ -19,7 +19,7 @@
     "local:stop": "docker compose down && supabase stop",
     "local:logs": "docker compose logs -f web",
     "local:admin": "node local-dev/create-admin.mjs",
-    "local:data": "powershell -ExecutionPolicy Bypass -File local-dev/pull-prod-data.ps1"
+    "local:data": "node local-dev/pull-prod-data.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.89.0",

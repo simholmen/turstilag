@@ -19,7 +19,7 @@ Everything runs in Docker:
 | --- | --- |
 | `npm run local` | Starts Supabase and the website |
 | `npm run local:data` | Copies the production data into the local database. Production is only read. |
-| `npm run local:data -- -Reuse` | Loads the last dump again, without contacting production |
+| `npm run local:data -- --reuse` | Loads the last dump again, without contacting production |
 | `npm run local:admin` | Recreates the local admin user |
 | `npm run local:logs` | Shows the website's log |
 | `npm run local:stop` | Stops everything. The local data is kept. |
