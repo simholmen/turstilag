@@ -1,5 +1,6 @@
-import { junctionCount, startStyle } from '../../models/networks'
+import { networkLengthM, startStyle } from '../../models/networks'
 import { plural } from '../../models/owners'
+import { fmtDist } from '../../models/worklog'
 import { LineSwatch } from './StylePicker'
 
 const NO_AREA = 'Uten turområde'
@@ -40,7 +41,7 @@ export default function NetworkList({ networks, areas, onSelect, onNewNetwork })
                 <LineSwatch {...startStyle(n)} width={30} />
                 <span className="wl-area-row-main">
                   <span className="wl-area-name">{n.name}</span>
-                  <span className="wl-mono">{plural(junctionCount(n.parts), 'kryss', 'kryss')}</span>
+                  <span className="wl-mono">{fmtDist(networkLengthM(n))}</span>
                 </span>
               </button>
             ))}

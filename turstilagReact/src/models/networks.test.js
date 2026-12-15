@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
 const {
-  DEFAULT_SNAP_M, DEFAULT_STYLE, insertNetworkVertex, junctionCount, NETWORK_TOOLS, networkEditDirty, networkPath, networkStyle, networkToolDraft, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkNodes, partLengthM, snapToNode, withoutStretch,
+  DEFAULT_SNAP_M, DEFAULT_STYLE, insertNetworkVertex, NETWORK_TOOLS, networkEditDirty, networkPath, networkStyle, networkToolDraft, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkLengthM, networkNodes, partLengthM, snapToNode, withoutStretch,
 } = await import('./networks')
 
 // A loop with a spur: the loop is one closed part through J, the spur another part from J outwards,
@@ -18,12 +18,12 @@ describe('network nodes', () => {
   it('counts a loop twice at its node, so the loop plus two branches make a junction', () => {
     const nodes = networkNodes([loop, spur, branch])
     expect(nodes.find((n) => n.ll === J).degree).toBe(4)
-    expect(junctionCount([loop, spur, branch])).toBe(1)
+    expect(networkNodes([loop, spur, branch]).filter((n) => n.degree >= 3)).toHaveLength(1)
     expect(nodes.filter((n) => n.degree === 1)).toHaveLength(2)
   })
 
   it('has no junction for a loop on its own', () => {
-    expect(junctionCount([loop])).toBe(0)
+    expect(networkNodes([loop]).filter((n) => n.degree >= 3)).toHaveLength(0)
   })
 })
 
@@ -49,6 +49,11 @@ describe('nearest point on the network', () => {
 it('measures a part', () => {
   expect(partLengthM(branch)).toBeGreaterThan(220)
   expect(partLengthM(branch)).toBeLessThan(225)
+})
+
+it('adds up the whole network', () => {
+  expect(networkLengthM({ parts: [branch, spur] })).toBeCloseTo(partLengthM(branch) + partLengthM(spur))
+  expect(networkLengthM({ parts: [] })).toBe(0)
 })
 
 describe('missing fields', () => {
