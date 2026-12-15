@@ -406,3 +406,9 @@ export const groupByArea = (items, areas, nameOf) => {
     .sort(([a], [b]) => (a === NO_AREA) - (b === NO_AREA) || a.localeCompare(b, 'nb'))
     .map(([name, list]) => [name, list.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'nb'))])
 }
+
+// Whether every word searched for is in one of the texts
+export const matchesQuery = (query, texts) => {
+  const text = texts.filter(Boolean).join(' ').toLocaleLowerCase('nb')
+  return query.toLocaleLowerCase('nb').split(/\s+/).filter(Boolean).every((word) => text.includes(word))
+}

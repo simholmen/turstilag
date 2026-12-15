@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
 const {
-  TYPES, allowedGeoms, defaultGeom, draftGeoms, entryGeomType, entryGeometry, entryType, fmtArea, fmtDist, fmtKm, groupByArea, groupEntriesByType,
+  TYPES, allowedGeoms, defaultGeom, draftGeoms, entryGeomType, entryGeometry, entryType, fmtArea, fmtDist, fmtKm, groupByArea, groupEntriesByType, matchesQuery,
   hasSubtypes, missingFields, rowToEntry, sortEntriesByDistance, subtypeAbout, subtypeLabel, subtypesLabel, validSubtype,
   validSubtypes, needsRedraw,
 } = await import('./worklog')
@@ -195,5 +195,13 @@ describe('groupByArea', () => {
     const items = [{ t: 'Æ', hubId: null }, { t: 'B', hubId: '1' }, { t: 'Å', hubId: '2' }, { t: 'A', hubId: '2' }, { t: 'C', hubId: '9' }]
     expect(groupByArea(items, areas, (i) => i.t).map(([name, list]) => [name, list.map((i) => i.t)]))
       .toEqual([['Lima', ['A', 'Å']], ['Yggen', ['B']], ['Uten turområde', ['C', 'Æ']]])
+  })
+})
+
+describe('matchesQuery', () => {
+  it('needs every word, in any of the texts', () => {
+    expect(matchesQuery('lima HÅF', ['Håfjellet rundt', 'Lima', undefined])).toBe(true)
+    expect(matchesQuery('lima yggen', ['Håfjellet rundt', 'Lima'])).toBe(false)
+    expect(matchesQuery('  ', ['x'])).toBe(true)
   })
 })

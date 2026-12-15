@@ -13,6 +13,8 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   når du går tilbake fra et punkt.
 - Stinettverk: viser hvor langt nettverket er til sammen, i stedet for antall kryss og blindender
   ([#23](https://github.com/simholmen/turstilag/issues/23))
+- Stinettverk: ryddigere liste med søk, og siden for hvert nettverk viser hvor mye av stiene som har storfe, og
+  hvor mye som er vei, turvei og tursti ([#43](https://github.com/simholmen/turstilag/issues/43))
 - Stinettverk: linjetypene heter nå Bilvei / trafikkert vei, Turvei og Tursti
   ([#22](https://github.com/simholmen/turstilag/issues/22))
 - Stinettverk: fargene viser nå om det kan være storfe på stien, ikke hvem som har merket den

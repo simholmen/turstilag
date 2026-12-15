@@ -309,6 +309,12 @@ export const partLengthM = (part) => part.slice(1).reduce((sum, ll, i) => sum + 
 // All the paths of the network together. Overlap is already merged into one line, so each is counted once.
 export const networkLengthM = (network) => network.parts.reduce((sum, part) => sum + partLengthM(part), 0)
 
+// How much of the network is of each colour or line type (`by` is 'color' or 'kind'), as [{ key, lengthM }]
+// in the order of the legend, leaving out those it has none of
+export const networkMakeup = (network, by) => Object.keys(by === 'color' ? LINE_COLORS : LINE_KINDS)
+  .map((key) => ({ key, lengthM: network.segments.filter((s) => s[by] === key).reduce((sum, s) => sum + partLengthM(s.line), 0) }))
+  .filter((m) => m.lengthM > 0)
+
 // Returns the id of the saved network. Only name, turområde and description; paths go through addPath.
 export const saveNetwork = async (original, draft) => {
   const payload = {
