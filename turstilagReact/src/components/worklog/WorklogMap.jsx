@@ -5,7 +5,7 @@ import pinIcon from 'lucide-static/icons/map-pin.svg?raw'
 import { TYPES } from '../../models/worklog'
 import { DIFFICULTY, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
 import { OWNER_ICON } from '../../models/owners'
-import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath } from '../../models/networks'
+import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath, picksStretch } from '../../models/networks'
 import { snapLineToStretches } from '../../models/geometry'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useFullscreen } from '../../hooks/useFullscreen'
@@ -206,9 +206,10 @@ function Markers({
     // with no markers at its ends or junctions. While picking a bit to remove, that network is drawn
     // part by part instead, each taking the click, the chosen one in red.
     const editedNetworkId = edit?.kind?.startsWith('network') ? edit.id : null
-    const removing = edit?.kind === 'network-remove'
-    // Editing an existing network makes its lines draggable
-    const shaping = edit?.kind === 'network' && Boolean(edit.id) && Boolean(edit.draft.segments)
+    const removing = edit?.kind === 'network-remove' && edit.draft.whole
+    // "Flytt punkter" makes its lines draggable
+    const shaping = edit?.kind === 'network-shape'
+    const restyled = (s) => ({ ...s, color: edit.draft.color || s.color, kind: edit.draft.kind || s.kind })
     if (layers.trails || edit?.kind?.startsWith('network')) {
       networks.forEach((n) => {
         const own = editedNetworkId === n.id
@@ -225,8 +226,8 @@ function Markers({
             line.addTo(group)
           })
         } else {
-          // While its lines are being dragged, the network is drawn from the draft
-          const segments = own && shaping ? edit.draft.segments : n.segments
+          // While its lines are being dragged or all of it restyled, the network is drawn from the draft
+          const segments = own && shaping ? edit.draft.segments : own && edit.kind === 'network-style' && edit.draft.whole ? n.segments.map(restyled) : n.segments
           // Layer by layer across the whole network, so no track or edge covers a neighbouring stretch's line
           const onClick = () => onNetworkClick?.(n.id)
           LINE_LAYER_ORDER.forEach((layer) => segments.forEach((s) => {
@@ -241,12 +242,16 @@ function Markers({
       })
     }
 
-    // The stretch being marked, from its first click to its second, along the network
-    if (edit?.kind === 'network-style') {
+    // The stretch being marked, from its first click to its second, along the network: in its new style, or
+    // in red when it is to be removed
+    if (edit && picksStretch(edit)) {
       const target = networks.find((n) => n.id === edit.id)
       const { from, to, color, kind } = edit.draft
       const path = target && from && to ? networkPath(target.parts, from, to) : null
-      if (path) {
+      if (path && edit.kind === 'network-remove') {
+        L.polyline(path, { color: '#ffd84a', weight: 18, interactive: false }).addTo(group)
+        L.polyline(path, { color: '#c8242b', weight: 8, interactive: false }).addTo(group)
+      } else if (path) {
         L.polyline(path, { color: '#ffd84a', weight: 14, opacity: 0.85, interactive: false }).addTo(group)
         LINE_LAYER_ORDER.forEach((layer) => addStyledLine(path, (scale) => lineLayers(kind, LINE_COLORS[color]?.color || TRAIL_COLOR, 1, scale)[layer], { interactive: false }))
       }

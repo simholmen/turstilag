@@ -6,13 +6,17 @@ export function useNetworks() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
+  // Resolves to the loaded networks, or null when loading failed
   const refresh = useCallback(async () => {
     try {
       setError(null)
-      setNetworks(await loadNetworks())
+      const loaded = await loadNetworks()
+      setNetworks(loaded)
+      return loaded
     } catch (loadError) {
       console.error('Loading trail networks failed:', loadError)
       setError(loadError)
+      return null
     } finally {
       setLoading(false)
     }

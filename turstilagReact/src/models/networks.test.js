@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
 const {
-  DEFAULT_SNAP_M, DEFAULT_STYLE, insertNetworkVertex, junctionCount, networkPath, networkStyle, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkNodes, partLengthM,
+  DEFAULT_SNAP_M, DEFAULT_STYLE, insertNetworkVertex, junctionCount, NETWORK_TOOLS, networkEditDirty, networkPath, networkStyle, networkToolDraft, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkNodes, partLengthM, snapToNode, withoutStretch,
 } = await import('./networks')
 
 // A loop with a spur: the loop is one closed part through J, the spur another part from J outwards,
@@ -59,8 +59,8 @@ describe('missing fields', () => {
 
   it('needs a path to add, and a part to remove', () => {
     expect(missingNetworkFields({ kind: 'network-path', id: '1', draft: { points: [J] } })).toHaveLength(1)
-    expect(missingNetworkFields({ kind: 'network-remove', id: '1', draft: { part: null } })).toEqual(['bit å fjerne'])
-    expect(missingNetworkFields({ kind: 'network-remove', id: '1', draft: { part: 0 } })).toEqual([])
+    expect(missingNetworkFields({ kind: 'network-remove', id: '1', draft: { whole: true, part: null } })).toEqual(['bit å fjerne'])
+    expect(missingNetworkFields({ kind: 'network-remove', id: '1', draft: { whole: true, part: 0 } })).toEqual([])
   })
 })
 
@@ -98,8 +98,8 @@ describe('dragging vertices', () => {
   })
 
   it('needs at least one line to save', () => {
-    expect(missingNetworkFields({ kind: 'network', id: '1', draft: { name: 'Lima', segments: [{ line: branch }] } })).toEqual([])
-    expect(missingNetworkFields({ kind: 'network', id: '1', draft: { name: 'Lima', segments: [] } })).toEqual(['sti (minst 2 punkter)'])
+    expect(missingNetworkFields({ kind: 'network-shape', id: '1', draft: { segments: [{ line: branch }] } })).toEqual([])
+    expect(missingNetworkFields({ kind: 'network-shape', id: '1', draft: { segments: [] } })).toEqual(['sti (minst 2 punkter)'])
   })
 })
 
@@ -142,5 +142,87 @@ describe('styles', () => {
   it("starts a new path in the network's style, or the default where it varies", () => {
     expect(startStyle({ segments: [seg('morkebla', 'vei')] })).toEqual({ color: 'morkebla', kind: 'vei' })
     expect(startStyle({ segments: [seg('bla', 'vei'), seg('rod', 'tursti')] })).toEqual({ color: DEFAULT_STYLE.color, kind: DEFAULT_STYLE.kind })
+  })
+})
+
+describe('the editor tools', () => {
+  const network = {
+    id: '1', name: 'Lima', hubId: null, desc: '', parts: [branch, spur],
+    segments: [{ color: 'rod', kind: 'tursti', line: branch }, { color: 'bla', kind: 'tursti', line: spur }],
+  }
+  const open = (kind, options) => ({ kind, id: '1', draft: networkToolDraft(kind, network, options) })
+  const change = (edit, patch) => ({ ...edit, draft: { ...edit.draft, ...patch } })
+
+  it('has nothing to save when a tool is opened', () => {
+    NETWORK_TOOLS.forEach(({ kind }) => expect(networkEditDirty(open(kind), network)).toBe(false))
+    expect(networkEditDirty(open('network-style', { whole: true }), network)).toBe(false)
+  })
+
+  it('has something to save once the tool is used', () => {
+    expect(networkEditDirty(change(open('network-path'), { points: [J] }), network)).toBe(true)
+    expect(networkEditDirty(change(open('network-style'), { from: J }), network)).toBe(true)
+    expect(networkEditDirty(change(open('network-style', { whole: true }), { color: 'bla' }), network)).toBe(true)
+    expect(networkEditDirty(change(open('network-shape'), { segments: [] }), network)).toBe(true)
+    expect(networkEditDirty(change(open('network-remove', { whole: true }), { part: 0 }), network)).toBe(true)
+    expect(networkEditDirty(change(open('network'), { name: 'Lima nord' }), network)).toBe(true)
+  })
+
+  it('does not count a colour picked before anything is drawn', () => {
+    expect(networkEditDirty(change(open('network-path'), { color: 'bla' }), network)).toBe(false)
+    expect(networkEditDirty(change(open('network-style'), { color: 'bla' }), network)).toBe(false)
+  })
+
+  it('copies the lines, so dragging leaves the network alone', () => {
+    expect(open('network-shape').draft.segments[0].line).not.toBe(branch)
+  })
+
+  it('needs no stretch when the style is for the whole network', () => {
+    expect(missingNetworkFields(open('network-style', { whole: true }))).toEqual([])
+    expect(missingNetworkFields(open('network-style'))).toHaveLength(1)
+  })
+})
+
+describe('removing a stretch', () => {
+  const red = { color: 'rod', kind: 'tursti' }
+  const blue = { color: 'bla', kind: 'turvei' }
+  const at = (lat) => [lat, 5.85]
+  const total = (segments) => segments.reduce((sum, s) => sum + partLengthM(s.line), 0)
+
+  it('cuts the middle out of a line and leaves both ends with its style', () => {
+    const path = networkPath([branch], at(58.7705), at(58.7715))
+    const left = withoutStretch([{ ...red, line: branch }], path)
+    expect(left).toEqual([{ ...red, line: [J, at(58.7705)] }, { ...red, line: [at(58.7715), K] }])
+  })
+
+  it('leaves the other paths at a junction whole', () => {
+    const parts = [loop, spur, branch]
+    const path = networkPath(parts, J, at(58.7715))
+    const left = withoutStretch(parts.map((line) => ({ ...red, line })), path)
+    expect(left.map((s) => s.line)).toEqual([loop, spur, [at(58.7715), K]])
+  })
+
+  it('follows the line across a change of style that the network has no vertex for', () => {
+    const segments = [{ ...red, line: [J, at(58.7711)] }, { ...blue, line: [at(58.7711), K] }]
+    const path = networkPath([branch], at(58.7705), at(58.7715))
+    const left = withoutStretch(segments, path)
+    expect(left).toEqual([{ ...red, line: [J, at(58.7705)] }, { ...blue, line: [at(58.7715), K] }])
+  })
+
+  it('removes a stretch over several vertices and a junction', () => {
+    const parts = [loop, spur, branch]
+    const path = networkPath(parts, [58.7695, 5.85], at(58.7715))
+    const left = withoutStretch(parts.map((line) => ({ ...red, line })), path)
+    expect(total(left)).toBeCloseTo(partLengthM(loop) + partLengthM(spur) + partLengthM(branch) - partLengthM(path), 0)
+    expect(left[0].line).toEqual(loop)
+  })
+
+  it('leaves nothing when all of it goes', () => {
+    expect(withoutStretch([{ ...red, line: branch }], networkPath([branch], J, K))).toEqual([])
+  })
+
+  it('moves a click beside a dead end onto it, but not onto the other end of the stretch', () => {
+    expect(snapToNode(at(58.77195), [branch])).toEqual(K)
+    expect(snapToNode(at(58.7715), [branch])).toEqual(at(58.7715))
+    expect(snapToNode(at(58.77195), [branch], K)).toEqual(at(58.77195))
   })
 })
