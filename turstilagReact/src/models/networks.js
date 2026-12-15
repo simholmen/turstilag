@@ -20,10 +20,11 @@ export const LINE_COLORS = {
 // half the weight past each end, so the pattern lengths are shorter than the dashes look; a dash of
 // almost nothing is a dot as wide as the line. `halo` and `track` are how much wider the white edge
 // and the dark track are than the line — the dots get a thinner edge so they don't read as rings.
+// `legend` is the fuller name the map legend has room for.
 export const LINE_KINDS = {
-  vei: { label: 'Merket vei', dash: null, weight: 6, halo: 2.5, track: 4.5 },
+  vei: { label: 'Bilvei', legend: 'Bilvei / trafikkert vei', dash: null, weight: 6, halo: 2.5, track: 4.5 },
   turvei: { label: 'Turvei', dash: '16 9', weight: 4.5, halo: 2.5, track: 4.5 },
-  tursti: { label: 'Merket tursti', dash: '0.1 9', weight: 5, halo: 1.4, track: 3 },
+  tursti: { label: 'Tursti', dash: '0.1 9', weight: 5, halo: 1.4, track: 3 },
 }
 export const DEFAULT_STYLE = { color: 'rod', kind: 'tursti' }
 
