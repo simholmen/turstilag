@@ -266,16 +266,18 @@ export const snapToNode = (ll, parts, other = null) => {
   return near ? near.ll : ll
 }
 
-// `segments` without the stretch along `path` (a networkPath), each keeping its style; one cut in the
-// middle becomes two. Segments and parts don't share every vertex (a style can change between two), so
-// this goes by distance: an edge is cut where the path's ends lie on it, and the pieces on the path go.
+// `segments` split into what lies along `path` (a networkPath or a part) and what doesn't, each piece
+// keeping its style; one cut in the middle becomes two. Segments and parts don't share every vertex (a style can change between two), so
+// this goes by distance: an edge is cut where the path's ends lie on it.
 const ON_PATH_M = 0.2
-export const withoutStretch = (segments, path) => {
+export const splitAlong = (segments, path) => {
   const onPath = (ll) => nearestOnNetwork(ll, [path]).distM <= ON_PATH_M
   const ends = [path[0], path[path.length - 1]]
-  return segments.flatMap((segment) => {
-    const lines = []
+  const on = []
+  const off = []
+  segments.forEach((segment) => {
     let current = null
+    let currentSide = null
     segment.line.slice(1).forEach((b, i) => {
       const a = segment.line[i]
       const cuts = ends
@@ -286,18 +288,19 @@ export const withoutStretch = (segments, path) => {
       const points = [a, ...cuts, b]
       points.slice(1).forEach((to, j) => {
         const from = points[j]
-        if (onPath(from) && onPath(to) && onPath([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2])) {
-          current = null
-        } else if (current) {
-          current.push(to)
+        const side = onPath(from) && onPath(to) && onPath([(from[0] + to[0]) / 2, (from[1] + to[1]) / 2]) ? on : off
+        if (side === currentSide) {
+          current.line.push(to)
         } else {
-          current = [from, to]
-          lines.push(current)
+          current = { ...segment, line: [from, to] }
+          currentSide = side
+          side.push(current)
         }
       })
     })
-    return lines.filter((line) => partLengthM(line) > ON_PATH_M).map((line) => ({ ...segment, line }))
   })
+  const longEnough = (s) => partLengthM(s.line) > ON_PATH_M
+  return { on: on.filter(longEnough), off: off.filter(longEnough) }
 }
 
 // Length of one part or stretch
@@ -359,6 +362,17 @@ export const setNetworkStyle = async (networkId, points, style) => {
   if (error) throw error
 }
 
+// The same for one part, where a null colour or type is kept as it varies along it
+export const setPartStyle = async (network, part, style) => {
+  if (style.color && style.kind) {
+    await setNetworkStyle(network.id, part, style)
+    return
+  }
+  for (const { line, color, kind } of restyledPart(network, part, style)) {
+    await setNetworkStyle(network.id, line, { color, kind })
+  }
+}
+
 // Colour and/or type for the whole network; a null leaves that one as it is per stretch
 export const setNetworkStyleAll = async (networkId, style) => {
   const { error } = await supabase.rpc('set_network_style_all', {
@@ -385,17 +399,20 @@ export const insertNetworkVertex = (parts, partIndex, index, ll) => parts.map((p
   i === partIndex ? [...part.slice(0, index), ll, ...part.slice(index)] : part
 ))
 
+const WHOLE_NETWORK = 'Dette er hele stinettverket. Slett det under «Navn og info» i stedet.'
+
 // `index` is the part's position in network.parts
-export const removePart = async (networkId, index, snapM = DEFAULT_SNAP_M) => {
-  const { error } = await supabase.rpc('remove_network_part', { network_id: Number(networkId), part: index + 1, snap_m: snapM })
+export const removePart = async (network, index, snapM = DEFAULT_SNAP_M) => {
+  if (network.parts.length < 2) throw new Error(WHOLE_NETWORK)
+  const { error } = await supabase.rpc('remove_network_part', { network_id: Number(network.id), part: index + 1, snap_m: snapM })
   if (error) throw error
 }
 
 // Removes the stretch along `path`. Saved without snapping, or the new loose ends could be tied back
 // together across a short gap.
 export const removeStretch = async (network, path) => {
-  const segments = withoutStretch(network.segments, path)
-  if (!segments.length) throw new Error('Dette er hele stinettverket. Slett det under «Navn og info» i stedet.')
+  const segments = splitAlong(network.segments, path).off
+  if (!segments.length) throw new Error(WHOLE_NETWORK)
   await setNetworkGeometry(network.id, segments, 0)
 }
 
@@ -407,6 +424,7 @@ export const deleteNetwork = async (network) => {
 // The tools of the stinettverk editor, in the order shown. Each is an edit kind of its own, because the
 // database applies one change at a time and may re-join the lines after it.
 export const NETWORK_TOOLS = [
+  { kind: 'network-part', label: 'Velg sti' },
   { kind: 'network-path', label: 'Legg til sti' },
   { kind: 'network-style', label: 'Farge og type' },
   { kind: 'network-shape', label: 'Flytt punkter' },
@@ -417,10 +435,20 @@ export const NETWORK_TOOLS = [
 // The tools that work on a stretch between two clicks, unless set to `whole`
 export const picksStretch = ({ kind, draft }) => (kind === 'network-style' || kind === 'network-remove') && !draft.whole
 
-// What a tool starts from. `whole` makes 'network-style' apply to the whole network instead of a stretch,
+// The colour and line type of one part, null where it varies along it
+export const partStyle = (network, part) => networkStyle({
+  segments: splitAlong(network.segments, part).on.filter((s) => partLengthM(s.line) > 1),
+})
+
+// The pieces of one part with `style` on them; a null colour or line type is left as it is per piece
+export const restyledPart = (network, part, { color, kind }) => splitAlong(network.segments, part).on
+  .map((s) => ({ ...s, color: color || s.color, kind: kind || s.kind }))
+
+// What a tool starts from. `part` is the one clicked in the map, for 'network-part'. `whole` makes 'network-style' apply to the whole network instead of a stretch,
 // and 'network-remove' to one part, from junction to junction;
 // `style` carries the last used colour and line type over to the next path or stretch.
-export const networkToolDraft = (tool, network, { whole = false, style } = {}) => {
+export const networkToolDraft = (tool, network, { whole = false, style, part = null } = {}) => {
+  if (tool === 'network-part') return { part, ...(network.parts[part] ? partStyle(network, network.parts[part]) : { color: null, kind: null }) }
   if (tool === 'network-path') return { points: [], ...(style || startStyle(network)) }
   if (tool === 'network-style') {
     return whole ? { whole, ...networkStyle(network) } : { whole, from: null, to: null, ...(style || startStyle(network)) }
@@ -437,7 +465,7 @@ export const networkEditDirty = (edit, network) => {
   if (kind === 'network-path') return draft.points.length > 0
   if (picksStretch(edit)) return Boolean(draft.from)
   if (kind === 'network-remove') return draft.part != null
-  return JSON.stringify(draft) !== JSON.stringify(networkToolDraft(kind, network, { whole: draft.whole }))
+  return JSON.stringify(draft) !== JSON.stringify(networkToolDraft(kind, network, { whole: draft.whole, part: draft.part }))
 }
 
 const PATH_FIELD = 'sti (minst 2 punkter)'
@@ -449,6 +477,7 @@ export const missingNetworkFields = (edit) => {
   if ((kind === 'network-path' || (kind === 'network' && !id)) && (draft.points || []).length < 2) missing.push(PATH_FIELD)
   if (kind === 'network-remove' && draft.whole && draft.part == null) missing.push('bit å fjerne')
   if (kind === 'network-shape' && !draft.segments.some((s) => s.line.length >= 2)) missing.push(PATH_FIELD)
+  if (kind === 'network-part' && draft.part == null) missing.push('sti (trykk på en i kartet)')
   if (picksStretch(edit) && (!draft.from || !draft.to)) missing.push('strekning (trykk to steder på nettverket)')
   if (kind === 'network-style' && !draft.whole && (!draft.color || !draft.kind)) missing.push('farge og linjetype')
   return missing

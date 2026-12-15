@@ -5,7 +5,7 @@ import pinIcon from 'lucide-static/icons/map-pin.svg?raw'
 import { TYPES } from '../../models/worklog'
 import { DIFFICULTY, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
 import { OWNER_ICON } from '../../models/owners'
-import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath, picksStretch } from '../../models/networks'
+import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath, picksStretch, restyledPart } from '../../models/networks'
 import { snapLineToStretches } from '../../models/geometry'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useFullscreen } from '../../hooks/useFullscreen'
@@ -238,8 +238,24 @@ function Markers({
             const polyline = addStyledLine(s.line, style, { interactive })
             if (interactive) polyline.on('click', onClick)
           }))
+          // In admin the paths of the open network can be clicked one by one, with a wide invisible line
+          // over each to hit
+          if (onPartClick && selected && (!edit || edit.kind === 'network-part')) {
+            n.parts.forEach((part, i) => {
+              L.polyline(part, { color: '#000', weight: 22, opacity: 0, interactive: true }).on('click', () => onPartClick(i)).addTo(group)
+            })
+          }
         }
       })
+    }
+
+    // The path clicked in the map, in the style it is being given
+    const clickedIn = edit?.kind === 'network-part' ? networks.find((n) => n.id === edit.id) : null
+    const clickedPart = clickedIn?.parts[edit.draft.part]
+    if (clickedPart) {
+      const pieces = restyledPart(clickedIn, clickedPart, edit.draft)
+      L.polyline(clickedPart, { color: '#ffd84a', weight: 16, opacity: 0.9, interactive: false }).addTo(group)
+      LINE_LAYER_ORDER.forEach((layer) => pieces.forEach((s) => addStyledLine(s.line, (scale) => lineLayers(s.kind, LINE_COLORS[s.color].color, 1, scale)[layer], { interactive: false })))
     }
 
     // The stretch being marked, from its first click to its second, along the network: in its new style, or

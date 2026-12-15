@@ -4,7 +4,7 @@ const rows = vi.hoisted(() => [])
 vi.mock('../lib/supabase', () => ({ supabase: { from: () => ({ select: async () => ({ data: rows, error: null }) }) } }))
 
 const {
-  DEFAULT_SNAP_M, DEFAULT_STYLE, LINE_COLORS, insertNetworkVertex, loadNetworks, NETWORK_TOOLS, networkEditDirty, networkPath, networkStyle, networkToolDraft, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkLengthM, networkNodes, partLengthM, snapToNode, withoutStretch,
+  DEFAULT_SNAP_M, DEFAULT_STYLE, LINE_COLORS, insertNetworkVertex, loadNetworks, NETWORK_TOOLS, networkEditDirty, networkPath, networkStyle, networkToolDraft, partStyle, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkLengthM, networkNodes, partLengthM, restyledPart, snapToNode, splitAlong,
 } = await import('./networks')
 
 // A loop with a spur: the loop is one closed part through J, the spur another part from J outwards,
@@ -178,6 +178,25 @@ describe('the editor tools', () => {
     expect(networkEditDirty(change(open('network-style'), { color: 'bla' }), network)).toBe(false)
   })
 
+  it('starts a clicked path from its own colour and line type', () => {
+    const edit = open('network-part', { part: 1 })
+    expect(edit.draft).toEqual({ part: 1, color: 'bla', kind: 'tursti' })
+    expect(networkEditDirty(edit, network)).toBe(false)
+    expect(networkEditDirty(change(edit, { kind: 'turvei' }), network)).toBe(true)
+    expect(missingNetworkFields(edit)).toEqual([])
+    expect(missingNetworkFields(open('network-part'))).toHaveLength(1)
+  })
+
+  it('keeps the line types along a path when only its colour is changed, and the other way round', () => {
+    const mid = [58.7711, 5.85]
+    const mixed = { ...network, parts: [branch], segments: [{ color: 'rod', kind: 'tursti', line: [J, mid] }, { color: 'bla', kind: 'tursti', line: [mid, K] }] }
+    expect(partStyle(mixed, branch)).toEqual({ color: null, kind: 'tursti' })
+    expect(restyledPart(mixed, branch, { color: null, kind: 'turvei' })).toEqual([
+      { color: 'rod', kind: 'turvei', line: [J, mid] }, { color: 'bla', kind: 'turvei', line: [mid, K] },
+    ])
+    expect(restyledPart(mixed, branch, { color: 'lilla', kind: null }).map((s) => s.color)).toEqual(['lilla', 'lilla'])
+  })
+
   it('copies the lines, so dragging leaves the network alone', () => {
     expect(open('network-shape').draft.segments[0].line).not.toBe(branch)
   })
@@ -196,34 +215,34 @@ describe('removing a stretch', () => {
 
   it('cuts the middle out of a line and leaves both ends with its style', () => {
     const path = networkPath([branch], at(58.7705), at(58.7715))
-    const left = withoutStretch([{ ...red, line: branch }], path)
+    const left = splitAlong([{ ...red, line: branch }], path).off
     expect(left).toEqual([{ ...red, line: [J, at(58.7705)] }, { ...red, line: [at(58.7715), K] }])
   })
 
   it('leaves the other paths at a junction whole', () => {
     const parts = [loop, spur, branch]
     const path = networkPath(parts, J, at(58.7715))
-    const left = withoutStretch(parts.map((line) => ({ ...red, line })), path)
+    const left = splitAlong(parts.map((line) => ({ ...red, line })), path).off
     expect(left.map((s) => s.line)).toEqual([loop, spur, [at(58.7715), K]])
   })
 
   it('follows the line across a change of style that the network has no vertex for', () => {
     const segments = [{ ...red, line: [J, at(58.7711)] }, { ...blue, line: [at(58.7711), K] }]
     const path = networkPath([branch], at(58.7705), at(58.7715))
-    const left = withoutStretch(segments, path)
+    const left = splitAlong(segments, path).off
     expect(left).toEqual([{ ...red, line: [J, at(58.7705)] }, { ...blue, line: [at(58.7715), K] }])
   })
 
   it('removes a stretch over several vertices and a junction', () => {
     const parts = [loop, spur, branch]
     const path = networkPath(parts, [58.7695, 5.85], at(58.7715))
-    const left = withoutStretch(parts.map((line) => ({ ...red, line })), path)
+    const left = splitAlong(parts.map((line) => ({ ...red, line })), path).off
     expect(total(left)).toBeCloseTo(partLengthM(loop) + partLengthM(spur) + partLengthM(branch) - partLengthM(path), 0)
     expect(left[0].line).toEqual(loop)
   })
 
   it('leaves nothing when all of it goes', () => {
-    expect(withoutStretch([{ ...red, line: branch }], networkPath([branch], J, K))).toEqual([])
+    expect(splitAlong([{ ...red, line: branch }], networkPath([branch], J, K)).off).toEqual([])
   })
 
   it('moves a click beside a dead end onto it, but not onto the other end of the stretch', () => {

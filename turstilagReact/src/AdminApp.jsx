@@ -22,7 +22,7 @@ import {
 import {
   DEFAULT_STYLE, NETWORK_TOOLS, START_SNAP_M, addPath, deleteNetwork, insertNetworkVertex, missingNetworkFields, moveNetworkVertex,
   nearestOnNetwork, networkEditDirty, networkPath, networkStyle, networkToolDraft, picksStretch, readSnapM, removePart, removeStretch, saveNetwork,
-  setNetworkGeometry, setNetworkStyle, setNetworkStyleAll, snapToNode, storeSnapM,
+  setNetworkGeometry, setNetworkStyle, setNetworkStyleAll, setPartStyle, snapToNode, storeSnapM,
 } from './models/networks'
 import { DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
 import {
@@ -399,7 +399,8 @@ export default function AdminApp({ userEmail, onSignOut }) {
     startEdit(tool, n.id, draft, { placing: tool === 'network-path' || picksStretch({ kind: tool, draft }) })
   }
 
-  // `to` is { tool, whole }, { mode } for another of the main tabs, or {} to close the editor
+  // `to` is { tool, whole, part }, { mode } for another of the main tabs, or {} to close the editor
+  // ({ cancel } when that is to throw the change away)
   const goToNetworkTool = (n, to) => {
     if (to.tool && n) openNetworkTool(n, to.tool, to)
     else cancelEdit()
@@ -444,7 +445,18 @@ export default function AdminApp({ userEmail, onSignOut }) {
     setEdit((prev) => prev && { ...prev, draft: { ...prev.draft, ...patch } })
   }, [])
 
-  const handlePartClick = useCallback((part) => updateDraft({ part }), [updateDraft])
+  // A path clicked in the map: the one to remove in «Fjern sti», else the one to open in the editor. Kept
+  // in a ref so the map isn't redrawn for every render.
+  const partClickRef = useRef(null)
+  useEffect(() => {
+    partClickRef.current = (part) => {
+      if (saving) return
+      if (edit?.kind === 'network-remove') updateDraft({ part })
+      else if (!edit && network) openNetworkTool(network, 'network-part', { part })
+      else if (edit?.kind === 'network-part' && edit.draft.part !== part) leaveNetworkTool({ tool: 'network-part', part })
+    }
+  })
+  const handlePartClick = useCallback((part) => partClickRef.current?.(part), [])
 
   // The editor drags the stretches' lines; the styles stay with them
   const handleNetworkVertexMove = useCallback((from, to) => {
@@ -543,6 +555,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
       })
       return 'Stinettverket er oppdatert'
     }
+    if (kind === 'network-part') {
+      await setPartStyle(n, n.parts[draft.part], { color: draft.color, kind: draft.kind })
+      return 'Stien er oppdatert'
+    }
     if (picksStretch({ kind, draft })) {
       const path = networkPath(n.parts, draft.from, draft.to)
       if (!path) throw new Error('Fant ingen vei langs nettverket mellom de to punktene')
@@ -558,7 +574,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
       return 'Linjene er lagret'
     }
     if (kind === 'network-remove') {
-      await removePart(n.id, draft.part, snapM)
+      await removePart(n, draft.part, snapM)
       return 'Biten er fjernet'
     }
     await saveNetwork(n, draft)
@@ -646,7 +662,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
         // The editor stays open, on the tool asked for or a fresh go at the same one
         const fresh = (await refreshNetworks())?.find((n) => n.id === edit.id)
         const { color, kind } = edit.draft
-        goToNetworkTool(fresh, edit.leaveTo || { tool: edit.kind, whole: edit.draft.whole, style: color && kind ? { color, kind } : undefined })
+        goToNetworkTool(fresh, edit.leaveTo || { tool: edit.kind, whole: edit.draft.whole, part: edit.draft.part, style: color && kind ? { color, kind } : undefined })
         flash(message)
         return
       } else if (edit.kind === 'network') {
@@ -716,6 +732,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
         selectRoute(edit.draft.routeId)
         flash('Varianten er slettet')
         await refreshRoutes()
+      } else if (edit.kind === 'network-part') {
+        await removePart(editedNetwork, edit.draft.part, snapM)
+        const fresh = (await refreshNetworks())?.find((n) => n.id === edit.id)
+        goToNetworkTool(fresh, { tool: 'network-part' })
+        flash('Stien er fjernet')
+        return
       } else if (edit.kind === 'network') {
         await deleteNetwork(networks.find((n) => n.id === edit.id))
         navigate({ mode: 'stinettverk' })
@@ -1133,6 +1155,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
           ) : edit?.kind === 'network-shape' ? (
             <div className="wl-place-banner active">
               <span>Dra punktene for å flytte linjene</span>
+            </div>
+          ) : edit?.kind === 'network-part' ? (
+            <div className="wl-place-banner active">
+              <span>{edit.draft.part == null ? 'Trykk på en sti' : 'Sti valgt · trykk på en annen for å bytte'}</span>
             </div>
           ) : edit && picksStretch(edit) ? (
             <div className={`wl-place-banner ${placing ? 'active' : ''}`}>
