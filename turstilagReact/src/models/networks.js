@@ -11,10 +11,14 @@ export const TRAIL_COLOR = '#3b3128'
 // turn into a turvei and back. The dashes are for the map and the legend alike. `meaning` is what a
 // colour stands for, in the legend.
 export const LINE_COLORS = {
-  rod: { label: 'Rød', meaning: 'Rød merket sti', color: '#d7262e' },
-  bla: { label: 'Blå', meaning: 'Blå merket sti', color: '#2f8fdc' },
-  morkebla: { label: 'Mørkeblå', meaning: 'Sti utenom beitesesong', color: '#1637a8' },
+  rod: { label: 'Rød', meaning: 'Storfe kan gå her i beitesesongen', color: '#d7262e' },
+  bla: { label: 'Blå', meaning: 'Ikke storfe', color: '#2f8fdc' },
+  lilla: { label: 'Lilla', meaning: 'Storfebeite, ikke anbefalt i beitesesongen', color: '#8e1fb5' },
+  gra: { label: 'Grå', meaning: 'Ikke merket sti', color: '#7d8380' },
 }
+// Colours replaced by another, for rows the migration hasn't reached
+const REPLACED_COLORS = { morkebla: 'lilla' }
+
 // Like a modern trail map: the fuller the line, the wider it is overall. A vei is solid and widest,
 // a turvei in long dashes and a tursti in round dots, narrowest. Dashes have round caps, which reach
 // half the weight past each end, so the pattern lengths are shorter than the dashes look; a dash of
@@ -98,8 +102,13 @@ const toParts = (geometry) => {
   return []
 }
 
+const rowToColor = (color) => {
+  const key = REPLACED_COLORS[color] || color
+  return LINE_COLORS[key] ? key : DEFAULT_STYLE.color
+}
+
 const rowToSegment = (row) => ({
-  color: LINE_COLORS[row.color] ? row.color : DEFAULT_STYLE.color,
+  color: rowToColor(row.color),
   kind: LINE_KINDS[row.kind] ? row.kind : DEFAULT_STYLE.kind,
   line: toParts(row.geometry)[0] || [],
 })

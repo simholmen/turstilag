@@ -15,6 +15,12 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   ([#23](https://github.com/simholmen/turstilag/issues/23))
 - Stinettverk: linjetypene heter nå Bilvei / trafikkert vei, Turvei og Tursti
   ([#22](https://github.com/simholmen/turstilag/issues/22))
+- Stinettverk: fargene viser nå om det kan være storfe på stien, ikke hvem som har merket den
+  ([#21](https://github.com/simholmen/turstilag/issues/21))
+  - Rød: storfe kan gå her i beitesesongen
+  - Blå: ikke storfe
+  - Lilla: storfebeite, ikke anbefalt i beitesesongen (det som var mørkeblått)
+  - Grå: ikke merket sti
 
 **For admin**
 
@@ -29,7 +35,24 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - Nye funksjoner samles på `develop` og slippes samlet, se `CLAUDE.md`
 - `npm run local:data` virker på Mac
 
-Databaseendringer (`supabase db push`): ingen.
+### Sjekkliste for produksjon
+
+**Migreringer som må kjøres:**
+
+| Migrering | Hva den gjør | Kan angres? |
+| --- | --- | --- |
+| `20261215120000_stinettverk_beitefarger.sql` | Tillater lilla og grå. Gjør alle røde stier blå og alle mørkeblå lilla. | Nei, det lagres ikke hvilke stier som var røde |
+
+**Rekkefølge** (kommandoene kjøres i `turstilagReact`):
+
+- [ ] Noen som er kjent i området, er klar til å gå over fargene. Alle stier som var røde eller blå, vises
+      som «Ikke storfe» med en gang.
+- [ ] Ta en kopi av dataene i produksjon: `npm run local:data`, og kopier `local-dev/data/prod-data.sql` til
+      et trygt sted. Filen inneholder persondata og skal ikke i git.
+- [ ] Se hva som blir kjørt: `npx supabase db push --dry-run`. Det skal bare være migreringene i tabellen.
+- [ ] Kjør migreringene: `npm run db:push`
+- [ ] Slå sammen `develop` til `main` rett etterpå. Til den nye siden er ute, vises de lilla stiene som røde.
+- [ ] Sjekk på nettsiden at Edlandsfjellet har blå og lilla stier, og at tegnforklaringen har fire farger.
 
 ## Ute nå
 
