@@ -1181,6 +1181,24 @@ textarea {
   gap: 6px;
 }
 
+.wl-layer-chips-head {
+  display: flex;
+  gap: 6px;
+}
+
+/* Makes room for the drawing banner at the top of the map */
+@media (max-width: 1400px) {
+  .wl-map:has(.wl-place-banner) .wl-layer-chips-all {
+    display: none;
+  }
+}
+
+.wl-filter-all {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 0 8px;
+}
+
 .wl-layer-chips-list {
   display: flex;
   gap: 6px;

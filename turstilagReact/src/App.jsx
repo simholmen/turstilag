@@ -15,7 +15,7 @@ import { useSheetDrag } from './hooks/useSheetDrag'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useGeolocation } from './hooks/useGeolocation'
 import { buildAreaViews } from './models/worklog'
-import { DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
+import { ALL_KINDS, DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
 import { buildOwnerViews, ownersForArea } from './models/owners'
 import SiteHeader from './components/worklog/SiteHeader'
 import WorklogMap from './components/worklog/WorklogMap'
@@ -183,6 +183,10 @@ function App() {
 
   const toggleKind = useCallback((kind) => {
     setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], kinds: toggleKindIn(prev[mode].kinds, kind) } }))
+  }, [mode])
+
+  const showAllKinds = useCallback((show) => {
+    setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], kinds: show ? ALL_KINDS : [] } }))
   }, [mode])
 
   const onMapEntryClick = worklogMode ? toggleEntry : selectPoint
@@ -374,6 +378,7 @@ function App() {
               usedTypes={usedTypes}
               onToggle={toggleLayer}
               onToggleKind={toggleKind}
+              onShowAllKinds={showAllKinds}
               keys={LAYER_KEYS[mode]}
               hasOwners={owners.length > 0}
               mode={mode}
@@ -383,7 +388,7 @@ function App() {
               <div className="wl-map-overlay-left">
                 <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} />
               </div>
-              <MapLayerChips layers={layers} usedTypes={usedTypes} onToggle={toggleLayer} onToggleKind={toggleKind} keys={LAYER_KEYS[mode]} />
+              <MapLayerChips layers={layers} usedTypes={usedTypes} onToggle={toggleLayer} onToggleKind={toggleKind} onShowAllKinds={showAllKinds} keys={LAYER_KEYS[mode]} />
               {mode === 'finnes' && <MapAreaFilter areas={areas} value={infoAreas} onChange={setInfoAreas} />}
             </>
           )}

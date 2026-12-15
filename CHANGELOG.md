@@ -21,6 +21,8 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   - Blå: ikke storfe
   - Lilla: storfebeite, ikke anbefalt i beitesesongen (det som var mørkeblått)
   - Grå: ikke merket sti
+- Kartet: «Skjul alle punkter» slår av alle punkttypene med ett trykk, og «Vis alle punkter» slår dem på igjen
+  ([#26](https://github.com/simholmen/turstilag/issues/26))
 
 **For admin**
 
