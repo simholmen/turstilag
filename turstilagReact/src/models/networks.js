@@ -1,8 +1,8 @@
 import { supabase } from '../lib/supabase'
 import { distanceM, pointsToLineGeometry } from './geometry'
 
-// A stinettverk is one object: a name, a turområde and a single line geometry with no start, end or
-// length. The database keeps it dissolved — paths added along the network merge into it, and each
+// A stinettverk is one object: a name, a turområde and a single line geometry with no start or
+// end. The database keeps it dissolved — paths added along the network merge into it, and each
 // part runs from junction to junction (or to a dead end). Junctions aren't stored; they are where
 // three or more parts end.
 export const TRAIL_COLOR = '#3b3128'
@@ -154,8 +154,6 @@ export const networkNodes = (parts) => {
   return [...nodes.values()]
 }
 
-export const junctionCount = (parts) => networkNodes(parts).filter((n) => n.degree >= 3).length
-
 // The point on segment a–b nearest to p, on a flat projection around p (fine over a few hundred metres),
 // and how far along a–b it is (0–1)
 const nearestOnSegment = (p, a, b) => {
@@ -292,8 +290,11 @@ export const withoutStretch = (segments, path) => {
   })
 }
 
-// Length of one part or stretch, shown while choosing one — the network as a whole has none
+// Length of one part or stretch
 export const partLengthM = (part) => part.slice(1).reduce((sum, ll, i) => sum + distanceM(part[i], ll), 0)
+
+// All the paths of the network together. Overlap is already merged into one line, so each is counted once.
+export const networkLengthM = (network) => network.parts.reduce((sum, part) => sum + partLengthM(part), 0)
 
 // Returns the id of the saved network. Only name, turområde and description; paths go through addPath.
 export const saveNetwork = async (original, draft) => {

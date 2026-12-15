@@ -11,6 +11,8 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 
 - Hva finnes: seksjonene (Krysningspunkter, Benker osv.) er lukket fra start. De du åpner, står åpne
   når du går tilbake fra et punkt.
+- Stinettverk: viser hvor langt nettverket er til sammen, i stedet for antall kryss og blindender
+  ([#23](https://github.com/simholmen/turstilag/issues/23))
 
 **For admin**
 

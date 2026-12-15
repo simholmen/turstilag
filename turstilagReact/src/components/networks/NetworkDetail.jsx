@@ -1,22 +1,21 @@
 import pencil from 'lucide-static/icons/pencil.svg?raw'
-import { LINE_COLORS, LINE_KINDS, junctionCount, networkNodes } from '../../models/networks'
+import { LINE_COLORS, LINE_KINDS, networkLengthM } from '../../models/networks'
+import { fmtDist } from '../../models/worklog'
 import { LineSwatch } from './StylePicker'
 
 const PENCIL = pencil.slice(pencil.indexOf('<svg'))
 const Icon = ({ html }) => <span className="wl-ico" dangerouslySetInnerHTML={{ __html: html }} />
 
-// One stinettverk. It has no start, end or length, so the facts are where it is and how it branches.
+// One stinettverk. It has no start or end, so the facts are where it is and how long its paths are together.
 // `onEdit` (admin) opens the editor, where every change to the network is made.
 export default function NetworkDetail({ network, areas, onBack, onEdit }) {
   const area = areas.find((a) => a.id === network.hubId)
-  const nodes = networkNodes(network.parts)
   // The kinds of line the network is made of, e.g. "Rød merket tursti" and "Blå turvei"
   const styles = [...new Map(network.segments.map((s) => [`${s.color}:${s.kind}`, s])).values()]
 
   const facts = [
     area && { key: 'Turområde', value: area.name },
-    { key: 'Kryss', value: junctionCount(network.parts) },
-    { key: 'Blindender', value: nodes.filter((n) => n.degree === 1).length },
+    { key: 'Total lengde', value: fmtDist(networkLengthM(network)) },
   ].filter(Boolean)
 
   return (
