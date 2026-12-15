@@ -25,7 +25,7 @@ import {
   nearestOnNetwork, networkEditDirty, networkPath, networkStyle, networkToolDraft, picksStretch, readSnapM, removePart, removeStretch, saveNetwork,
   setNetworkGeometry, setNetworkStyle, setNetworkStyleAll, setPartStyle, snapToNode, storeSnapM,
 } from './models/networks'
-import { DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
+import { ALL_KINDS, DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
 import {
   OWNER_COLORS, buildOwnerViews, emptyContact, deleteOwner, deleteParcel, missingOwnerFields, missingParcelFields, ownersForArea, saveOwner, saveParcel,
 } from './models/owners'
@@ -279,6 +279,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
   const toggleKind = useCallback((kind) => {
     setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], kinds: toggleKindIn(prev[mode].kinds, kind) } }))
+  }, [mode])
+
+  const showAllKinds = useCallback((show) => {
+    setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], kinds: show ? ALL_KINDS : [] } }))
   }, [mode])
 
   // `placing` defaults to "start placing immediately" for single-point kinds without a location yet,
@@ -1123,6 +1127,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
               usedTypes={usedTypes}
               onToggle={toggleLayer}
               onToggleKind={toggleKind}
+              onShowAllKinds={showAllKinds}
               keys={LAYER_KEYS[mode]}
               hasOwners={owners.length > 0}
               mode={mode}
@@ -1132,7 +1137,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
               <div className="wl-map-overlay-left">
                 <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} />
               </div>
-              <MapLayerChips layers={layers} usedTypes={usedTypes} onToggle={toggleLayer} onToggleKind={toggleKind} keys={LAYER_KEYS[mode]} />
+              <MapLayerChips layers={layers} usedTypes={usedTypes} onToggle={toggleLayer} onToggleKind={toggleKind} onShowAllKinds={showAllKinds} keys={LAYER_KEYS[mode]} />
               {mode === 'finnes' && !edit && <MapAreaFilter areas={areas} value={infoAreas} onChange={setInfoAreas} />}
             </>
           )}
