@@ -1671,15 +1671,15 @@ textarea {
   margin-top: 20px;
 }
 
-/* The tools of the stinettverk editor */
-.wl-network-tools {
+/* The tools of the stinettverk and turrute editors */
+.wl-editor-tools {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
   gap: 6px;
   margin-top: 14px;
 }
 
-.wl-network-tools > button {
+.wl-editor-tools > button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1694,24 +1694,24 @@ textarea {
   cursor: pointer;
 }
 
-.wl-network-tools > button.on {
+.wl-editor-tools > button.on {
   border-color: var(--ink);
   background: var(--ink);
   color: var(--paper);
 }
 
-.wl-network-tools > button:disabled {
+.wl-editor-tools > button:disabled {
   cursor: default;
   opacity: 0.6;
 }
 
-.wl-network-tools .wl-ico {
+.wl-editor-tools .wl-ico {
   display: flex;
   flex: none;
   color: inherit;
 }
 
-.wl-network-tools .wl-ico svg {
+.wl-editor-tools .wl-ico svg {
   width: 18px;
   height: 18px;
 }

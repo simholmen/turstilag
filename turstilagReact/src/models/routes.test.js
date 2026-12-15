@@ -5,7 +5,7 @@ vi.mock('../lib/supabase', () => ({ supabase: {} }))
 const {
   PLANK_BG, STRETCH_STYLES, buildAlong, buildStrip, fmtTime, missingRouteFields, pointsToLineGeometry, routeHasDifficulty, routeVariant,
   rowToRoute, stretchStyle, toLatLngLine, variantForAlternative, placeAlternative, variantsUsing, missingVariantFields, missingAlternativeFields,
-  alternativeName,
+  alternativeName, missingRouteEditFields, routeEditDirty, routeToolDraft, variantsOnlyUsing,
 } = await import('./routes')
 
 describe('line geometry', () => {
@@ -215,5 +215,62 @@ describe('variants in the admin', () => {
   it('needs a name and a stretch', () => {
     expect(missingVariantFields({ name: ' ', alternativeIds: [] })).toEqual(['navn', 'minst én strekning'])
     expect(missingVariantFields({ name: 'x', alternativeIds: ['1'] })).toEqual([])
+  })
+})
+
+describe('the route editor', () => {
+  const line = (...coordinates) => ({ type: 'LineString', coordinates })
+  const route = rowToRoute(
+    { id: 1, title: 'Testruta', difficulty: 'bla', km: 2, geometry: line([5.85, 58.77], [5.86, 58.77]) }, [], [],
+    [{ id: 7, name: 'Via toppen', alternative_ids: [3] }, { id: 8, name: 'Begge', alternative_ids: [3, 4] }],
+    [{ id: 3, label: 'Toppen', kind: 'avstikker', geometry: line([5.85, 58.77], [5.85, 58.78]) }, { id: 4, kind: 'omvei' }],
+  )
+  const open = (kind, id = null) => ({ kind, id, draft: routeToolDraft(kind, route, id) })
+  const change = (edit, patch) => ({ ...edit, draft: { ...edit.draft, ...patch } })
+
+  it('opens every tool with nothing unsaved', () => {
+    const edits = [open('route-line', '1'), open('route-alternatives', '1'), open('route-variants', '1'), open('route', '1'),
+      open('route-alternative'), open('route-alternative', '3'), open('route-variant'), open('route-variant', '7')]
+    edits.forEach((edit) => expect(routeEditDirty(edit, route), edit.kind).toBe(false))
+  })
+
+  it('sees a change, and that it was put back', () => {
+    const edit = change(open('route-variant', '7'), { name: 'Over toppen' })
+    expect(routeEditDirty(edit, route)).toBe(true)
+    expect(routeEditDirty(change(edit, { name: 'Via toppen' }), route)).toBe(false)
+    expect(routeEditDirty(change(open('route-line', '1'), { points: [] }), route)).toBe(true)
+  })
+
+  it('does not count what the app puts in a draft itself', () => {
+    expect(routeEditDirty(change(open('route-variant', '7'), { preview: { km: 3 } }), route)).toBe(false)
+    expect(routeEditDirty(change(open('route-alternative'), { asVariant: false }), route)).toBe(false)
+  })
+
+  it('switches whether people can choose an existing stretch', () => {
+    const shown = open('route-alternative', '3')
+    expect(shown.draft.asVariant).toBe(true)
+    expect(routeEditDirty(change(shown, { asVariant: false }), route)).toBe(true)
+    // Only in a variant with another stretch, so not a choice by itself
+    const hidden = open('route-alternative', '4')
+    expect(hidden.draft.asVariant).toBe(false)
+    const switchedOn = change(hidden, { asVariant: true, points: [[58.77, 5.85], [58.78, 5.85]] })
+    expect(routeEditDirty(switchedOn, route)).toBe(true)
+    expect(missingRouteEditFields(switchedOn)).toEqual(['navn'])
+    expect(missingRouteEditFields(change(switchedOn, { label: 'Nordsida' }))).toEqual([])
+  })
+
+  it('needs a name for a stretch people can choose', () => {
+    const drawn = change(open('route-alternative'), { points: [[58.77, 5.85], [58.78, 5.85]] })
+    expect(missingRouteEditFields(drawn)).toEqual(['navn'])
+    expect(missingRouteEditFields(change(drawn, { asVariant: false }))).toEqual([])
+  })
+
+  it('edits the info without needing the line', () => {
+    expect(missingRouteEditFields(open('route', '1'))).toEqual([])
+  })
+
+  it('finds the variants made of one stretch alone', () => {
+    expect(variantsOnlyUsing(route, '3').map((v) => v.name)).toEqual(['Via toppen'])
+    expect(variantsOnlyUsing(route, '4')).toEqual([])
   })
 })

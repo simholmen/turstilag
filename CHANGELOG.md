@@ -29,7 +29,13 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - Stinettverk: trykk på en sti i kartet for å bytte farge og linjetype eller fjerne den
   ([#42](https://github.com/simholmen/turstilag/issues/42))
 - Stinettverk: fjern bare et stykke av en sti, ikke bare hele biten fra kryss til kryss
-- Stinettverk: tydelig spørsmål midt på skjermen hvis du går videre uten å ha lagret
+- Stinettverk og turruter: tydelig spørsmål midt på skjermen hvis du går videre uten å ha lagret
+- Turruter: all redigering er samlet bak «Rediger rute»: linja i kartet, avstikkere og omveier, varianter, og
+  navn og info. Du blir værende der når du lagrer
+  ([#25](https://github.com/simholmen/turstilag/issues/25))
+- Turruter: en ny avstikker eller omvei blir med en gang et valg for turgåerne. Før måtte du lage en
+  variant av den etterpå. Du kan når som helst slå av og på om turgåerne kan velge den
+  ([#25](https://github.com/simholmen/turstilag/issues/25))
 - Tegning i kartet: «Fullfør» vises først når det er tegnet nok
 
 **For utvikling**

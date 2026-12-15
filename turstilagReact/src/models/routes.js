@@ -295,7 +295,8 @@ export const saveRoute = async (original, draft) => {
     hub_id: draft.hub ? Number(draft.hub) : null,
     climb: draft.climb.trim() || null,
     direction: draft.direction.trim() || null,
-    geom: pointsToLineGeometry(draft.points),
+    // Left out when only the info is edited, so the line isn't rewritten
+    ...(draft.points ? { geom: pointsToLineGeometry(draft.points) } : {}),
     variant_name: draft.variantName?.trim() || null,
   }
 
@@ -311,6 +312,11 @@ export const saveRoute = async (original, draft) => {
   return original.id
 }
 
+export const saveRouteLine = async (route, points) => {
+  const { error } = await supabase.from('routes').update({ geom: pointsToLineGeometry(points) }).eq('id', route.id)
+  if (error) throw error
+}
+
 export const deleteRoute = async (route) => {
   const { error } = await supabase.from('routes').delete().eq('id', route.id)
   if (error) throw error
@@ -320,7 +326,7 @@ export const deleteRoute = async (route) => {
 export const missingRouteFields = (draft) => {
   const missing = []
   if (!draft.title.trim()) missing.push('navn')
-  if (!draft.points || draft.points.length < 2) missing.push('rute i kartet (minst 2 punkter)')
+  if (!draft.routeId && (!draft.points || draft.points.length < 2)) missing.push('rute i kartet (minst 2 punkter)')
   return missing
 }
 
@@ -353,7 +359,20 @@ export const alternativeName = (route, alt) => alt.label || `Strekning ${route.a
 // The variants (not Standard) that use a stretch
 export const variantsUsing = (route, alternativeId) => route.variants.filter((v) => v.id && v.alternativeIds.includes(alternativeId))
 
-export const missingAlternativeFields = (draft) => (draft.points.length < 2 ? ['strekning i kartet (minst 2 punkter)'] : [])
+// Those made of that stretch alone
+export const variantsOnlyUsing = (route, alternativeId) => variantsUsing(route, alternativeId).filter((v) => v.alternativeIds.length === 1)
+
+// Whether people can choose the stretch by itself. In the editor that is the tick `asVariant`: saving makes
+// the variant, or deletes it, where the tick differs from `hadVariant`.
+export const hasOwnVariant = (route, alternativeId) => variantsOnlyUsing(route, alternativeId).length > 0
+
+export const missingAlternativeFields = (draft) => {
+  const missing = []
+  // The variant to be made is named after the stretch
+  if (draft.asVariant && !draft.hadVariant && !draft.label.trim()) missing.push('navn')
+  if (draft.points.length < 2) missing.push('strekning i kartet (minst 2 punkter)')
+  return missing
+}
 
 export const missingVariantFields = (draft) => {
   const missing = []
@@ -392,8 +411,10 @@ export const saveAlternative = async (original, draft, route) => {
   return original.id
 }
 
-// Variants that used it lose it with it (ON DELETE CASCADE)
-export const deleteAlternative = async (alt) => {
+// Variants that used it lose it with it (ON DELETE CASCADE). Those made of nothing else would be the same as
+// Standard, so they go too.
+export const deleteAlternative = async (route, alt) => {
+  for (const variant of variantsOnlyUsing(route, alt.id)) await deleteVariant(variant)
   const { error } = await supabase.from('route_alternatives').delete().eq('id', alt.id)
   if (error) throw error
 }
@@ -439,4 +460,60 @@ export const previewVariant = async (route, alternativeIds) => {
   })
   if (error) throw error
   return { km: data?.km || 0, latLngs: toLatLngLine(data?.geometry), skipped: data?.skipped || 0 }
+}
+
+// ── The route editor (admin) ───────────────────────────────────────────────────────────────────────
+
+// Its tools, in the order shown. Each is an edit kind; 'route-alternative' and 'route-variant' are one
+// stretch or variant opened from its list (ROUTE_LISTS). Every draft has the route's id in routeId, which
+// a new route, filled in as one form of kind 'route', hasn't.
+export const ROUTE_TOOLS = [
+  { kind: 'route-line', label: 'Ruta i kartet' },
+  { kind: 'route-alternatives', label: 'Avstikkere og omveier' },
+  { kind: 'route-variants', label: 'Varianter' },
+  { kind: 'route', label: 'Navn og info' },
+]
+export const ROUTE_LISTS = { 'route-alternative': 'route-alternatives', 'route-variant': 'route-variants' }
+
+// What a tool starts from. `id` is the stretch or variant opened, null for a new one.
+export const routeToolDraft = (tool, route, id = null) => {
+  const routeId = route.id
+  const { color } = DIFFICULTY[route.difficulty]
+  if (tool === 'route-line') return { routeId, points: route.latLngs.map((ll) => [...ll]), color }
+  if (tool === 'route-alternative') {
+    const alt = route.alternatives.find((a) => a.id === id)
+    return alt
+      ? { routeId, label: alt.label, points: alt.latLngs.map((ll) => [...ll]), color, asVariant: hasOwnVariant(route, id), hadVariant: hasOwnVariant(route, id) }
+      : { routeId, label: '', points: [], color, asVariant: true, hadVariant: false }
+  }
+  if (tool === 'route-variant') {
+    const v = route.variants.find((x) => x.id && x.id === id)
+    return {
+      routeId, name: v?.name || '', difficulty: v?.difficulty || '', climb: v?.climb || '', desc: v?.desc || '',
+      alternativeIds: [...(v?.alternativeIds || [])], preview: null,
+    }
+  }
+  if (tool === 'route') {
+    return {
+      routeId, title: route.title, difficulty: route.difficulty, shape: route.shape, hub: route.hubId || '', climb: route.climb,
+      direction: route.direction, desc: route.desc, images: [...route.images], variantName: route.variantName, hasVariants: route.variants.length > 1,
+    }
+  }
+  return { routeId }
+}
+
+// What the app itself puts in a draft
+const NOT_CHANGES = new Set(['preview', 'overlapWarning'])
+// The tick on a new stretch means nothing until something is drawn
+const changesOf = (draft, id) => JSON.stringify(draft, (key, value) => (NOT_CHANGES.has(key) || (key === 'asVariant' && !id) ? undefined : value))
+
+// Whether leaving the tool would lose something
+export const routeEditDirty = ({ kind, id, draft }, route) => changesOf(draft, id) !== changesOf(routeToolDraft(kind, route, id), id)
+
+export const missingRouteEditFields = ({ kind, draft }) => {
+  if (kind === 'route') return missingRouteFields(draft)
+  if (kind === 'route-line') return draft.points.length < 2 ? ['rute i kartet (minst 2 punkter)'] : []
+  if (kind === 'route-alternative') return missingAlternativeFields(draft)
+  if (kind === 'route-variant') return missingVariantFields(draft)
+  return []
 }

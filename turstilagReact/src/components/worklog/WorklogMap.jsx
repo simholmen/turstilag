@@ -106,7 +106,7 @@ const addGeometry = (group, entry, options) => {
 
 function Markers({
   mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing,
-  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert,
+  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape,
 }) {
   const map = useMap()
@@ -312,9 +312,14 @@ function Markers({
         L.polyline(latLngs, { color, weight: 3, dashArray: '6 6', opacity: 0.9, interactive: false }).addTo(group)
         if (interactive) L.polyline(latLngs, { color, weight: 22, opacity: 0, interactive }).on('click', onClick).addTo(group)
       }
-      // While a stretch or a variant of a route is edited, only that route shows: as drawn, its other
-      // stretches dashed, and for a variant the line it makes on top
-      const subEdit = edit?.kind === 'route-alternative' || edit?.kind === 'route-variant' ? edit : null
+      // While anything but the line of a route is edited, only that route shows: as drawn, its stretches
+      // dashed, and for a variant the line it makes on top. While its line is, the other routes stay,
+      // faded, to trace by.
+      const subEdit = edit?.kind?.startsWith('route') && edit.kind !== 'route-line' && edit.draft.routeId ? edit : null
+      const addStretchLine = (latLngs, color, weight) => {
+        L.polyline(latLngs, { color: '#fff', weight: 6, opacity: 0.9, interactive: false }).addTo(group)
+        L.polyline(latLngs, { color, weight, dashArray: '6 6', opacity: 0.9, interactive: false }).addTo(group)
+      }
       routes.forEach((wholeRoute) => {
         if (subEdit) {
           if (wholeRoute.id !== subEdit.draft.routeId || wholeRoute.latLngs.length < 2) return
@@ -324,8 +329,10 @@ function Markers({
           wholeRoute.alternatives.forEach((alt) => {
             if (alt.latLngs.length < 2 || (subEdit.kind === 'route-alternative' && alt.id === subEdit.id)) return
             const on = subEdit.kind === 'route-variant' && subEdit.draft.alternativeIds.includes(alt.id)
-            L.polyline(alt.latLngs, { color: '#fff', weight: 6, opacity: 0.9, interactive: false }).addTo(group)
-            L.polyline(alt.latLngs, { color, weight: on ? 4 : 3, dashArray: '6 6', opacity: 0.9, interactive: false }).addTo(group)
+            addStretchLine(alt.latLngs, color, on ? 4 : 3)
+            if (subEdit.kind === 'route-alternatives') {
+              L.polyline(alt.latLngs, { color, weight: 22, opacity: 0, interactive: true }).on('click', () => onAlternativeClick?.(alt.id)).addTo(group)
+            }
           })
           const preview = subEdit.kind === 'route-variant' && subEdit.draft.alternativeIds.length ? subEdit.draft.preview?.latLngs : null
           if (preview?.length >= 2) {
@@ -335,7 +342,10 @@ function Markers({
           }
           return
         }
-        if (edit?.kind === 'route' && edit.id === wholeRoute.id) return
+        if (edit?.kind === 'route-line' && edit.id === wholeRoute.id) {
+          wholeRoute.alternatives.filter((alt) => alt.latLngs.length >= 2).forEach((alt) => addStretchLine(alt.latLngs, edit.draft.color, 3))
+          return
+        }
         const selected = routeId === wholeRoute.id
         // With a route selected the others are hidden, not faded: a faded line drawn later would sit
         // on top of the selected one where they share a path. While editing they stay, faded, to trace by.
@@ -484,7 +494,7 @@ function Markers({
         }
       }
     }
-  }, [mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, map])
+  }, [mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, map])
 
   return null
 }
@@ -522,7 +532,7 @@ function Viewport({ view, isMobile }) {
 export default function WorklogMap({
   mode = 'arbeidslogg', areas, entries, parcels = [], owners = [], routes = [], networks = [], layers = { kinds: [], work: true, owners: true, routes: false },
   areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, version, isMobile, geo,
-  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert,
+  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, children,
 }) {
   const view = useMemo(() => {
@@ -615,6 +625,7 @@ export default function WorklogMap({
           networkId={networkId}
           drawGeom={drawGeom}
           onRouteClick={onRouteClick}
+          onAlternativeClick={onAlternativeClick}
           onNetworkClick={onNetworkClick}
           onPartClick={onPartClick}
           onNetworkVertexMove={onNetworkVertexMove}
