@@ -149,6 +149,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const [infoAreas, setInfoAreas] = useState([])
   const [difficulty, setDifficulty] = useState(null)
   const [routeQuery, setRouteQuery] = useState('')
+  const [networkQuery, setNetworkQuery] = useState('')
 
   const [edit, setEdit] = useState(null)
   const [placing, setPlacing] = useState(false)
@@ -912,7 +913,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           />
         )
       }
-      return <NetworkList networks={networks} areas={areas} onSelect={selectNetwork} onNewNetwork={newNetwork} />
+      return <NetworkList networks={networks} areas={areas} query={networkQuery} onQuery={setNetworkQuery} onSelect={selectNetwork} onNewNetwork={newNetwork} />
     }
 
     if (mode === 'finnes') {

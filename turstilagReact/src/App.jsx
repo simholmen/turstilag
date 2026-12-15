@@ -88,6 +88,7 @@ function App() {
   const [infoAreas, setInfoAreas] = useState([])
   const [difficulty, setDifficulty] = useState(null)
   const [routeQuery, setRouteQuery] = useState('')
+  const [networkQuery, setNetworkQuery] = useState('')
   const [noDataDismissed, setNoDataDismissed] = useState(false)
   // Mobile only: fold the bottom panel away so the map fills the screen. Remembers the selection
   // it was folded on, so picking something else on the map opens the panel again.
@@ -268,7 +269,7 @@ function App() {
       if (network) {
         return <NetworkDetail network={network} areas={areas} onBack={() => navigate({ mode: 'stinettverk' })} />
       }
-      return <NetworkList networks={networks} areas={areas} onSelect={selectNetwork} />
+      return <NetworkList networks={networks} areas={areas} query={networkQuery} onQuery={setNetworkQuery} onSelect={selectNetwork} />
     }
 
     if (mode === 'ruter') {

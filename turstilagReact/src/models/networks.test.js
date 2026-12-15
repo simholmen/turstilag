@@ -4,7 +4,7 @@ const rows = vi.hoisted(() => [])
 vi.mock('../lib/supabase', () => ({ supabase: { from: () => ({ select: async () => ({ data: rows, error: null }) }) } }))
 
 const {
-  DEFAULT_SNAP_M, DEFAULT_STYLE, LINE_COLORS, insertNetworkVertex, loadNetworks, NETWORK_TOOLS, networkEditDirty, networkPath, networkStyle, networkToolDraft, partStyle, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkLengthM, networkNodes, partLengthM, restyledPart, snapToNode, splitAlong,
+  DEFAULT_SNAP_M, DEFAULT_STYLE, LINE_COLORS, insertNetworkVertex, loadNetworks, NETWORK_TOOLS, networkEditDirty, networkMakeup, networkPath, networkStyle, networkToolDraft, partStyle, readSnapM, startStyle, missingNetworkFields, moveNetworkVertex, nearestOnNetwork, networkLengthM, networkNodes, partLengthM, restyledPart, snapToNode, splitAlong,
 } = await import('./networks')
 
 // A loop with a spur: the loop is one closed part through J, the spur another part from J outwards,
@@ -259,4 +259,15 @@ it('reads the old dark blue as purple, and an unknown colour as the default', as
   const [network] = await loadNetworks()
   expect(network.segments.map((s) => s.color)).toEqual(['lilla', 'lilla', 'gra', DEFAULT_STYLE.color])
   expect(network.segments.every((s) => LINE_COLORS[s.color])).toBe(true)
+})
+
+describe('networkMakeup', () => {
+  it('sums the length per colour and line type, in legend order', () => {
+    const line = [[58.77, 5.85], [58.78, 5.85]]
+    const network = { segments: [{ line, color: 'lilla', kind: 'tursti' }, { line, color: 'rod', kind: 'tursti' }, { line, color: 'lilla', kind: 'vei' }] }
+    const one = partLengthM(line)
+    expect(networkMakeup(network, 'color')).toEqual([{ key: 'rod', lengthM: one }, { key: 'lilla', lengthM: 2 * one }])
+    expect(networkMakeup(network, 'kind')).toEqual([{ key: 'vei', lengthM: one }, { key: 'tursti', lengthM: 2 * one }])
+    expect(networkMakeup({ segments: [] }, 'color')).toEqual([])
+  })
 })
