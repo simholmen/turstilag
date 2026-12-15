@@ -1,13 +1,13 @@
 import { imageUrl } from '../../lib/images'
 import { fmtKm } from '../../models/worklog'
-import { DIFFICULTY, buildAlong, fmtTime, routeVariant } from '../../models/routes'
+import { DIFFICULTY, buildAlong, routeVariant } from '../../models/routes'
 import KindSquare from '../info/KindSquare'
 import AlongStrip from './AlongStrip'
 import pencil from 'lucide-static/icons/pencil.svg?raw'
 
 const PENCIL = pencil.slice(pencil.indexOf('<svg'))
 
-// Which way to walk it, for a route with variants: each with its length and time, the chosen one marked
+// Which way to walk it, for a route with variants: each with its length, the chosen one marked
 function VariantChooser({ route, variantId, onSelect }) {
   return (
     <div className="wl-variants" role="radiogroup" aria-label="Velg variant">
@@ -29,7 +29,7 @@ function VariantChooser({ route, variantId, onSelect }) {
               <span className="wl-entry-title">{v.name}</span>
               {on && v.desc && <span className="wl-variant-desc">{v.desc}</span>}
             </span>
-            <span className="wl-mono wl-variant-stats">{fmtKm(v.km)} km · {fmtTime(v.km, v.climb || route.climb)}</span>
+            <span className="wl-mono wl-variant-stats">{fmtKm(v.km)} km</span>
           </button>
         )
       })}
@@ -64,10 +64,8 @@ export default function RouteDetail({ route: wholeRoute, variantId, onSelectVari
         </div>
       </div>
 
-      <div className="wl-stats wl-stats-3">
+      <div className="wl-stats wl-stats-1">
         <div><span className="wl-label">Lengde</span><strong>{fmtKm(route.km)} km</strong></div>
-        <div><span className="wl-label">Tid</span><strong>{fmtTime(route.km, route.climb)}</strong></div>
-        <div><span className="wl-label">Stigning</span><strong>{route.climb || '—'}</strong></div>
       </div>
 
       {wholeRoute.variants.length > 1 && (

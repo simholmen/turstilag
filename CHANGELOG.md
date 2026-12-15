@@ -23,6 +23,9 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   - Grå: ikke merket sti
 - Kartet: «Skjul alle punkter» slår av alle punkttypene med ett trykk, og «Vis alle punkter» slår dem på igjen
   ([#26](https://github.com/simholmen/turstilag/issues/26))
+- Turruter: tid, stigning og samlet lengde for alle rutene er fjernet. Stigning var ikke fylt ut på noen ruter,
+  og tiden ble regnet ut fra den
+  ([#27](https://github.com/simholmen/turstilag/issues/27))
 
 **For admin**
 

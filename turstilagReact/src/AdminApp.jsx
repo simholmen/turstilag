@@ -360,7 +360,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
   const newRoute = () => {
     startEdit('route', null, {
-      title: '', difficulty: 'gronn', shape: 'rundtur', hub: '', climb: '', direction: '', desc: '', images: [], points: [],
+      title: '', difficulty: 'gronn', shape: 'rundtur', hub: '', direction: '', desc: '', images: [], points: [],
     }, { placing: true, initialLL: area?.ll || null })
   }
 
@@ -596,7 +596,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
       }
       if (draft.hadVariant || !draft.asVariant) return id ? 'Strekningen er oppdatert' : 'Strekningen er lagt til'
       try {
-        await saveVariant(null, { name: draft.label, difficulty: '', climb: '', desc: '', alternativeIds: [savedId] }, r)
+        await saveVariant(null, { name: draft.label, difficulty: '', desc: '', alternativeIds: [savedId] }, r)
         return 'Lagret – turgåerne kan nå velge den'
       } catch (error) {
         // The stretch itself is saved: saving again would add it twice

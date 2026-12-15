@@ -772,10 +772,15 @@ textarea {
 
 
 
-.wl-stats-3 {
-  grid-template-columns: repeat(3, 1fr);
+.wl-stats-1 {
+  grid-template-columns: 1fr;
 }
 
+.wl-stats-1 > div {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+}
 
 .wl-owner-swatch-box {
   width: 60px;

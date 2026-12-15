@@ -67,16 +67,6 @@ export const toLatLngLine = (geometry) => {
   return []
 }
 
-// Walking time: 4 km/h plus 10 min per 100 m of climb. `climb` is free text like '140 m'.
-export const fmtTime = (km, climb) => {
-  const ascent = parseInt(climb, 10) || 0
-  const minutes = Math.round(((km / 4) * 60 + ascent / 10) / 5) * 5
-  if (minutes < 60) return `ca. ${Math.max(minutes, 5)} min`
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return m ? `ca. ${h} t ${m}` : `ca. ${h} t`
-}
-
 const rowToFeature = (row) => ({
   routeId: row.route_id,
   key: `${row.feature_table}:${row.feature_id}`,
@@ -104,12 +94,11 @@ const rowToAlternative = (row) => ({
   detached: Boolean(row.detached),
 })
 
-// difficulty and climb are null/'' where the variant goes by the route's (see routeVariant)
+// difficulty is null where the variant goes by the route's (see routeVariant)
 const rowToVariant = (row, features = [], ownerIds = []) => ({
   id: String(row.id),
   name: row.name,
   difficulty: DIFFICULTY[row.difficulty] ? row.difficulty : null,
-  climb: row.climb || '',
   desc: row.description || '',
   sortOrder: row.sort_order || 0,
   km: row.km || 0,
@@ -137,7 +126,7 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
   const km = row.km || 0
   const latLngs = toLatLngLine(row.geometry)
   const standard = {
-    id: null, name: row.variant_name || STANDARD_VARIANT_NAME, difficulty, climb: row.climb || '', desc: '',
+    id: null, name: row.variant_name || STANDARD_VARIANT_NAME, difficulty, desc: '',
     sortOrder: -Infinity, km, latLngs, features, ownerIds, alternativeIds: [], skipped: 0,
   }
   const variants = [standard, ...variantRows
@@ -152,7 +141,6 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
     images: row.images || [],
     difficulty,
     shape,
-    climb: row.climb || '',
     direction: row.direction || '',
     km,
     latLngs,
@@ -172,7 +160,7 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
   }
 }
 
-// The route as `variantId` walks it: its length, line, difficulty, climb and what lies along it. An
+// The route as `variantId` walks it: its length, line, difficulty and what lies along it. An
 // unknown or null id gives Standard, the route itself.
 export const routeVariant = (route, variantId) => {
   const v = variantId ? route.variants.find((x) => x.id === variantId) : null
@@ -182,7 +170,6 @@ export const routeVariant = (route, variantId) => {
     ...route,
     variantId: v.id,
     difficulty,
-    climb: v.climb || route.climb,
     km: v.km,
     latLngs: v.latLngs,
     features: v.features,
@@ -293,7 +280,6 @@ export const saveRoute = async (original, draft) => {
     difficulty: draft.difficulty,
     shape: draft.shape,
     hub_id: draft.hub ? Number(draft.hub) : null,
-    climb: draft.climb.trim() || null,
     direction: draft.direction.trim() || null,
     // Left out when only the info is edited, so the line isn't rewritten
     ...(draft.points ? { geom: pointsToLineGeometry(draft.points) } : {}),
@@ -426,7 +412,7 @@ export const saveVariant = async (original, draft, route) => {
     route_id: Number(route.id),
     name: draft.name.trim(),
     difficulty: draft.difficulty || null,
-    climb: draft.climb.trim() || null,
+    climb: null, // no longer used, but the function still takes it
     description: draft.desc.trim() || null,
     alternative_ids: draft.alternativeIds.map(Number),
   })
@@ -489,13 +475,13 @@ export const routeToolDraft = (tool, route, id = null) => {
   if (tool === 'route-variant') {
     const v = route.variants.find((x) => x.id && x.id === id)
     return {
-      routeId, name: v?.name || '', difficulty: v?.difficulty || '', climb: v?.climb || '', desc: v?.desc || '',
+      routeId, name: v?.name || '', difficulty: v?.difficulty || '', desc: v?.desc || '',
       alternativeIds: [...(v?.alternativeIds || [])], preview: null,
     }
   }
   if (tool === 'route') {
     return {
-      routeId, title: route.title, difficulty: route.difficulty, shape: route.shape, hub: route.hubId || '', climb: route.climb,
+      routeId, title: route.title, difficulty: route.difficulty, shape: route.shape, hub: route.hubId || '',
       direction: route.direction, desc: route.desc, images: [...route.images], variantName: route.variantName, hasVariants: route.variants.length > 1,
     }
   }

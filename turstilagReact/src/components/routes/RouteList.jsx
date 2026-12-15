@@ -1,23 +1,15 @@
 import { imageUrl } from '../../lib/images'
 import { TYPES, fmtKm } from '../../models/worklog'
-import { DIFFICULTY, SHAPES, fmtTime, routeHasDifficulty } from '../../models/routes'
+import { DIFFICULTY, SHAPES, routeHasDifficulty } from '../../models/routes'
 
 const Icon = ({ html }) => <span className="wl-ico" dangerouslySetInnerHTML={{ __html: html }} />
 
-// The shortest and longest variant, or the one length when they're the same. The time range drops the
-// second "ca." ("ca. 1 t 30–2 t").
+// The shortest and longest variant, or the one length when they're the same
 const kmText = ([min, max]) => (fmtKm(min) === fmtKm(max) ? fmtKm(min) : `${fmtKm(min)}–${fmtKm(max)}`)
-const timeText = (route) => {
-  const times = route.variants.map((v) => ({ km: v.km, t: fmtTime(v.km, v.climb || route.climb) }))
-  const shortest = times.reduce((a, b) => (b.km < a.km ? b : a)).t
-  const longest = times.reduce((a, b) => (b.km > a.km ? b : a)).t
-  return shortest === longest ? shortest : `${shortest}–${longest.replace(/^ca\. /, '')}`
-}
 
 // Turruter list. Lengths and point counts all come from the database views. `onNewRoute` is admin-only.
 export default function RouteList({ routes, difficulty, onDifficulty, onSelect, onNewRoute, heading = true }) {
   const shown = routes.filter((r) => routeHasDifficulty(r, difficulty))
-  const totalKm = routes.reduce((sum, r) => sum + r.km, 0)
   const counts = {}
   Object.keys(DIFFICULTY).forEach((key) => { counts[key] = routes.filter((r) => routeHasDifficulty(r, key)).length })
 
@@ -25,7 +17,7 @@ export default function RouteList({ routes, difficulty, onDifficulty, onSelect, 
     <>
       <div className={`wl-heading ${heading ? '' : 'wl-subheading'}`}>
         {heading ? <h1 className="wl-h1">Turruter</h1> : <h2 className="wl-h2">Turruter</h2>}
-        <span className="wl-mono">{routes.length} ruter · {fmtKm(totalKm)} km</span>
+        <span className="wl-mono">{routes.length} {routes.length === 1 ? 'rute' : 'ruter'}</span>
       </div>
 
       <div className="wl-row wl-pad wl-diff-chips">
@@ -56,7 +48,7 @@ export default function RouteList({ routes, difficulty, onDifficulty, onSelect, 
             </div>
             <div className="wl-area-row-main">
               <span className="wl-area-name">{route.title}</span>
-              <span className="wl-mono">{DIFFICULTY[route.difficulty].label} · {SHAPES[route.shape]} · {timeText(route)}</span>
+              <span className="wl-mono">{DIFFICULTY[route.difficulty].label} · {SHAPES[route.shape]}</span>
               <div className="wl-route-badges">
                 <span className="wl-route-badge" title="Krysningspunkter" style={{ background: TYPES.gjerdeklyver.color }}>
                   <Icon html={TYPES.gjerdeklyver.icon} />{route.gjerdeCount}
