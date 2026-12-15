@@ -7,7 +7,7 @@ import { OwnerRow } from '../worklog/OwnerList'
 
 const SORTS = [['type', 'Etter type'], ['near', 'Nærmest meg']]
 
-// Collapse key for the eiendommer group; can't clash with a kind key
+// Open key for the eiendommer group; can't clash with a kind key
 const OWNERS_GROUP = 'grunneiere'
 
 // Collapsible section heading: icon, title, count and a chevron
@@ -44,14 +44,14 @@ export function PointRow({ entry, areaName, dist, onSelect }) {
 }
 
 // "Hva finnes": every point, grouped by kind (each group collapsible) or sorted by distance, then the
-// eiendommer as their own collapsible group. `entries` and `owners` are already filtered by area and
+// eiendommer as their own collapsible group. Groups start closed; `openGroups` lives in the app so they
+// stay open when you come back from a point. `entries` and `owners` are already filtered by area and
 // by what is toggled on in the map. `showRedraw` (admin) adds a filter for the entries still in a geometry
 // their kind no longer takes: stiforbedringer to redraw as lines, parkeringer as areas.
 export default function InfoList({
   entries: allEntries, owners: allOwners = [], areas, sort, onSort, userLocation, geoError, onRequestLocation, onSelect, onSelectOwner,
-  showRedraw = false,
+  openGroups, onOpenGroups, showRedraw = false,
 }) {
-  const [collapsed, setCollapsed] = useState(() => new Set())
   const [onlyRedraw, setOnlyRedraw] = useState(false)
   const redrawGroups = showRedraw ? groupEntriesByType(allEntries.filter(needsRedraw)) : []
   const redrawCount = redrawGroups.reduce((sum, g) => sum + g.entries.length, 0)
@@ -62,7 +62,7 @@ export default function InfoList({
   const redrawing = onlyRedraw && redrawCount > 0
   const entries = redrawing ? allEntries.filter(needsRedraw) : allEntries
   const owners = redrawing ? [] : allOwners
-  const toggleGroup = (key) => setCollapsed((prev) => {
+  const toggleGroup = (key) => onOpenGroups((prev) => {
     const next = new Set(prev)
     if (!next.delete(key)) next.add(key)
     return next
@@ -131,7 +131,7 @@ export default function InfoList({
                 icon={<KindSquare type={group.key} size={22} />}
                 title={group.plural}
                 count={group.entries.length}
-                open={!collapsed.has(group.key)}
+                open={openGroups.has(group.key)}
                 onToggle={() => toggleGroup(group.key)}
               >
                 <div className="wl-list wl-info-list">
@@ -147,7 +147,7 @@ export default function InfoList({
               icon={<OwnerSymbol size={22} />}
               title="Eiendommer"
               count={owners.length}
-              open={!collapsed.has(OWNERS_GROUP)}
+              open={openGroups.has(OWNERS_GROUP)}
               onToggle={() => toggleGroup(OWNERS_GROUP)}
             >
               <div className="wl-list">

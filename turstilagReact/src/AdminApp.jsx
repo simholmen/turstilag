@@ -140,6 +140,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const [sort, setSort] = useState('recent')
   const [layersByMode, setLayersByMode] = useState(DEFAULT_LAYERS)
   const [infoSort, setInfoSort] = useState(null)
+  const [openInfoGroups, setOpenInfoGroups] = useState(() => new Set())
   const [infoAreas, setInfoAreas] = useState([])
   const [difficulty, setDifficulty] = useState(null)
 
@@ -862,6 +863,8 @@ export default function AdminApp({ userEmail, onSignOut }) {
           areas={areas}
           sort={effectiveInfoSort}
           onSort={setInfoSort}
+          openGroups={openInfoGroups}
+          onOpenGroups={setOpenInfoGroups}
           userLocation={geo.userLocation}
           geoError={geo.geoError}
           onRequestLocation={geo.requestLocation}
