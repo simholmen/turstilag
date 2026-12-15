@@ -6,6 +6,7 @@ import palette from 'lucide-static/icons/palette.svg?raw'
 import spline from 'lucide-static/icons/spline.svg?raw'
 import { MAX_SNAP_M, NETWORK_TOOLS, missingNetworkFields, networkEditDirty, networkPath, partLengthM, picksStretch } from '../../models/networks'
 import { fmtDist } from '../../models/worklog'
+import EditorTools from '../worklog/EditorTools'
 import GeometryDrawField from '../worklog/GeometryDrawField'
 import StylePicker from './StylePicker'
 import { SAVE_LABELS } from './saveLabels'
@@ -52,20 +53,7 @@ export function NetworkEditForm({
       </div>
 
       {!isNew && (
-        <div className="wl-pad wl-network-tools" role="group" aria-label="Verktøy">
-          {NETWORK_TOOLS.map((tool) => (
-            <button
-              key={tool.kind}
-              type="button"
-              className={kind === tool.kind ? 'on' : ''}
-              aria-pressed={kind === tool.kind}
-              disabled={saving}
-              onClick={() => { if (kind !== tool.kind) onLeave({ tool: tool.kind }) }}
-            >
-              <span className="wl-ico" dangerouslySetInnerHTML={{ __html: TOOL_ICONS[tool.kind] }} />{tool.label}
-            </button>
-          ))}
-        </div>
+        <EditorTools tools={NETWORK_TOOLS} icons={TOOL_ICONS} active={kind} disabled={saving} onPick={(tool) => { if (tool !== kind) onLeave({ tool }) }} />
       )}
 
       <div className="wl-form">

@@ -6,13 +6,17 @@ export function useRoutes() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
+  // Resolves to the loaded routes, or null when loading failed
   const refresh = useCallback(async () => {
     try {
       setError(null)
-      setRoutes(await loadRoutes())
+      const loaded = await loadRoutes()
+      setRoutes(loaded)
+      return loaded
     } catch (loadError) {
       console.error('Loading routes failed:', loadError)
       setError(loadError)
+      return null
     } finally {
       setLoading(false)
     }

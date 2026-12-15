@@ -16,8 +16,9 @@ import {
   GEOM_MIN, buildAreaViews, deleteArea, deleteEntry, entryGeomType, missingFields, needsRedraw, saveArea, saveEntry,
 } from './models/worklog'
 import {
-  ALTERNATIVE_SNAP_M, DIFFICULTY, alternativeConflicts, deleteAlternative, deleteRoute, deleteVariant, missingAlternativeFields, missingRouteFields, missingVariantFields,
-  moveVariant, nearestOnRoute, routeHasDifficulty, saveAlternative, saveRoute, saveVariant,
+  ALTERNATIVE_SNAP_M, ROUTE_LISTS, ROUTE_TOOLS, alternativeConflicts, deleteAlternative, deleteRoute, deleteVariant, missingRouteEditFields, moveVariant,
+  nearestOnRoute, routeEditDirty, routeHasDifficulty, routeToolDraft, saveAlternative, saveRoute, saveRouteLine, saveVariant,
+  variantsOnlyUsing,
 } from './models/routes'
 import {
   DEFAULT_STYLE, NETWORK_TOOLS, START_SNAP_M, addPath, deleteNetwork, insertNetworkVertex, missingNetworkFields, moveNetworkVertex,
@@ -42,13 +43,15 @@ import InfoList from './components/info/InfoList'
 import PointDetail from './components/info/PointDetail'
 import RouteList from './components/routes/RouteList'
 import RouteDetail from './components/routes/RouteDetail'
-import { AlternativeEditForm, RouteVariantEditFooter, RouteVariantsAdmin, VariantEditForm } from './components/routes/RouteVariantEditPanel'
+import { RouteEditorFooter, RouteEditorForm } from './components/routes/RouteEditor'
+import * as routeTexts from './components/routes/saveLabels'
 import { EditFooter, EditForm } from './components/worklog/EditPanel'
 import { OwnerEditFooter, OwnerEditForm } from './components/worklog/EditOwnerPanel'
 import { RouteEditFooter, RouteEditForm } from './components/worklog/RouteEditPanel'
 import NetworkList from './components/networks/NetworkList'
 import NetworkDetail from './components/networks/NetworkDetail'
-import UnsavedDialog from './components/networks/UnsavedDialog'
+import * as networkTexts from './components/networks/saveLabels'
+import UnsavedDialog from './components/worklog/UnsavedDialog'
 import { NetworkEditFooter, NetworkEditForm } from './components/networks/NetworkEditPanel'
 
 // Same order as the public page; Stinettverk, the first, is what it opens on
@@ -103,10 +106,10 @@ const nearestArea = (areas, [lat, lng]) => {
 }
 
 const isOwnerEdit = (edit) => edit?.kind === 'owner' || edit?.kind === 'parcel'
-const isRouteEdit = (edit) => edit?.kind === 'route'
-// 'route-alternative' (an alternative stretch drawn from the route) and 'route-variant' (a variant made of
-// them). Both belong to the route in draft.routeId.
-const isRouteSubEdit = (edit) => edit?.kind === 'route-alternative' || edit?.kind === 'route-variant'
+// 'route' without a routeId in its draft (a new route, one form), or a tool of the route editor (ROUTE_TOOLS)
+const isRouteEdit = (edit) => Boolean(edit?.kind?.startsWith('route'))
+// Draws the route's line or a stretch: a new route, its line, or an alternative stretch
+const drawsRoute = (edit) => edit?.kind === 'route-line' || edit?.kind === 'route-alternative' || (edit?.kind === 'route' && !edit.draft.routeId)
 // 'network' (name etc. — plus the first path when new), or another of the stinettverk editor's tools
 // (NETWORK_TOOLS)
 const isNetworkEdit = (edit) => Boolean(edit?.kind?.startsWith('network'))
@@ -115,12 +118,12 @@ const isNetworkEdit = (edit) => Boolean(edit?.kind?.startsWith('network'))
 const drawsPath = (edit) => edit?.kind === 'network-path' || (edit?.kind === 'network' && !edit.id)
 
 // The edit's geometry is built from several clicked vertices rather than a single point
-const accumulatesPoints = (edit) => edit?.kind === 'parcel' || edit?.kind === 'route' || edit?.kind === 'route-alternative' || drawsPath(edit)
+const accumulatesPoints = (edit) => edit?.kind === 'parcel' || drawsRoute(edit) || drawsPath(edit)
   || (edit?.kind === 'entry' && Boolean(edit.draft.type) && entryGeomType(edit.draft) !== 'point')
 
 // 'poly' for closed shapes, 'line' for open ones — drives vertex minimums and the map preview
 const drawnGeomType = (edit) => (edit.kind === 'parcel' ? 'poly'
-  : edit.kind === 'route' || edit.kind === 'route-alternative' || drawsPath(edit) ? 'line' : entryGeomType(edit.draft))
+  : drawsRoute(edit) || drawsPath(edit) ? 'line' : entryGeomType(edit.draft))
 
 const toDraftPoints = (entry) => (entry.geomType === 'poly' ? entry.latLngs.slice(0, -1) : entry.geomType === 'line' ? entry.latLngs : [])
 
@@ -184,17 +187,18 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const network = mode === 'stinettverk' ? networks.find((n) => n.id === nav.network) : null
   const shownRoutes = difficulty ? routes.filter((r) => routeHasDifficulty(r, difficulty)) : routes
 
-  // The network open in the editor, and whether the open tool has something unsaved
+  // The network or route open in its editor, and whether the open tool has something unsaved
   const editedNetwork = isNetworkEdit(edit) && edit.id ? networks.find((n) => n.id === edit.id) : null
-  const unsavedNetworkEdit = Boolean(editedNetwork) && networkEditDirty(edit, editedNetwork)
+  const editedRoute = isRouteEdit(edit) && edit.draft.routeId ? routes.find((r) => r.id === edit.draft.routeId) : null
+  const unsavedEdit = editedNetwork ? networkEditDirty(edit, editedNetwork) : editedRoute ? routeEditDirty(edit, editedRoute) : false
 
   // Closing the tab or following a link away: the browser asks in its own words
   useEffect(() => {
-    if (!unsavedNetworkEdit) return undefined
+    if (!unsavedEdit) return undefined
     const warn = (event) => event.preventDefault()
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [unsavedNetworkEdit])
+  }, [unsavedEdit])
 
   const navigate = useCallback((patch) => {
     setNav((prev) => {
@@ -356,28 +360,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
     }, { placing: true, initialLL: area?.ll || null })
   }
 
-  const editRoute = (r) => startEdit('route', r.id, {
-    title: r.title, difficulty: r.difficulty, shape: r.shape, hub: r.hubId || '', climb: r.climb,
-    direction: r.direction, desc: r.desc, images: [...r.images], points: r.latLngs, variantName: r.variantName,
-    hasVariants: r.variants.length > 1,
-  }, { placing: false })
-
-  // An alternative stretch is drawn in its route's colour, starting on the route
-  const newAlternative = (r) => startEdit('route-alternative', null, {
-    routeId: r.id, label: '', points: [], color: DIFFICULTY[r.difficulty].color,
-  }, { placing: true })
-
-  const editAlternative = (r, alt) => startEdit('route-alternative', alt.id, {
-    routeId: r.id, label: alt.label, points: alt.latLngs.map((ll) => [...ll]), color: DIFFICULTY[r.difficulty].color,
-  }, { placing: false })
-
-  const newVariant = (r) => startEdit('route-variant', null, {
-    routeId: r.id, name: '', difficulty: '', climb: '', desc: '', alternativeIds: [], preview: null,
-  }, { placing: false })
-
-  const editVariant = (r, v) => startEdit('route-variant', v.id, {
-    routeId: r.id, name: v.name, difficulty: v.difficulty || '', climb: v.climb, desc: v.desc, alternativeIds: [...v.alternativeIds], preview: null,
-  }, { placing: false })
+  // Opens one of the route editor's tools, or the stretch or variant `id` (null for a new one)
+  const openRouteTool = (r, tool, id = null) => startEdit(tool, ROUTE_LISTS[tool] ? id : r.id, routeToolDraft(tool, r, id), {
+    placing: tool === 'route-alternative' && !id,
+  })
 
   const handleMoveVariant = async (r, variantId, step) => {
     try {
@@ -399,23 +385,27 @@ export default function AdminApp({ userEmail, onSignOut }) {
     startEdit(tool, n.id, draft, { placing: tool === 'network-path' || picksStretch({ kind: tool, draft }) })
   }
 
-  // `to` is { tool, whole, part }, { mode } for another of the main tabs, or {} to close the editor
-  // ({ cancel } when that is to throw the change away)
-  const goToNetworkTool = (n, to) => {
-    if (to.tool && n) openNetworkTool(n, to.tool, to)
-    else cancelEdit()
+  // `target` is the network or route. `to` is { tool, whole, part } or { tool, id }, { mode } for another of
+  // the main tabs, or {} to close the editor; { cancel } when the change is to be thrown away
+  const goToTool = (target, to) => {
+    if (to.tool && target) {
+      if (to.tool.startsWith('route')) openRouteTool(target, to.tool, to.id)
+      else openNetworkTool(target, to.tool, to)
+    } else {
+      cancelEdit()
+    }
     if (to.mode) navigate({ mode: to.mode })
   }
 
   // Leaving a tool with something unsaved keeps it open with `leaveTo` set, which shows UnsavedDialog
-  const leaveNetworkTool = (to) => {
-    if (unsavedNetworkEdit) setEdit((prev) => prev && { ...prev, leaveTo: to })
-    else goToNetworkTool(editedNetwork, to)
+  const leaveTool = (to) => {
+    if (unsavedEdit) setEdit((prev) => prev && { ...prev, leaveTo: to })
+    else goToTool(editedNetwork || editedRoute, to)
   }
 
   const changeMode = (next) => {
     if (next === mode) return
-    if (unsavedNetworkEdit) leaveNetworkTool({ mode: next })
+    if (unsavedEdit) leaveTool({ mode: next })
     else navigate({ mode: next })
   }
 
@@ -453,10 +443,15 @@ export default function AdminApp({ userEmail, onSignOut }) {
       if (saving) return
       if (edit?.kind === 'network-remove') updateDraft({ part })
       else if (!edit && network) openNetworkTool(network, 'network-part', { part })
-      else if (edit?.kind === 'network-part' && edit.draft.part !== part) leaveNetworkTool({ tool: 'network-part', part })
+      else if (edit?.kind === 'network-part' && edit.draft.part !== part) leaveTool({ tool: 'network-part', part })
     }
   })
   const handlePartClick = useCallback((part) => partClickRef.current?.(part), [])
+  const alternativeClickRef = useRef(null)
+  useEffect(() => {
+    alternativeClickRef.current = (id) => leaveTool({ tool: 'route-alternative', id })
+  })
+  const handleAlternativeClick = useCallback((id) => alternativeClickRef.current?.(id), [])
 
   // The editor drags the stretches' lines; the styles stay with them
   const handleNetworkVertexMove = useCallback((from, to) => {
@@ -581,12 +576,43 @@ export default function AdminApp({ userEmail, onSignOut }) {
     return 'Stinettverket er oppdatert'
   }
 
+  // Saves what the open tool changed on route `r`. Returns the message to show.
+  const saveRouteTool = async (r, { kind, id, draft }) => {
+    if (kind === 'route-line') {
+      await saveRouteLine(r, draft.points)
+      return 'Ruta er lagret'
+    }
+    if (kind === 'route-alternative') {
+      const savedId = await saveAlternative(id ? { id } : null, draft, r)
+      if (draft.hadVariant && !draft.asVariant) {
+        for (const variant of variantsOnlyUsing(r, id)) await deleteVariant(variant)
+        // The variant shown may be the one that went
+        selectRoute(r.id)
+        return 'Lagret – turgåerne kan ikke lenger velge den'
+      }
+      if (draft.hadVariant || !draft.asVariant) return id ? 'Strekningen er oppdatert' : 'Strekningen er lagt til'
+      try {
+        await saveVariant(null, { name: draft.label, difficulty: '', climb: '', desc: '', alternativeIds: [savedId] }, r)
+        return 'Lagret – turgåerne kan nå velge den'
+      } catch (error) {
+        // The stretch itself is saved: saving again would add it twice
+        console.error('Making the variant failed:', error)
+        return 'Strekningen er lagret, men ikke varianten. Lag den under «Varianter»'
+      }
+    }
+    if (kind === 'route-variant') {
+      const variantId = await saveVariant(id ? { id } : null, draft, r)
+      selectRoute(r.id, variantId)
+      return id ? 'Varianten er oppdatert' : 'Ny variant opprettet'
+    }
+    await saveRoute(r, { ...draft, hub: draft.hub || nearestArea(areas, r.latLngs[0]) || '' })
+    return 'Ruta er oppdatert'
+  }
+
   const handleSave = async () => {
     const missing = edit.kind === 'owner' ? missingOwnerFields(edit.draft)
       : edit.kind === 'parcel' ? missingParcelFields(edit.draft)
-        : edit.kind === 'route' ? missingRouteFields(edit.draft)
-          : edit.kind === 'route-alternative' ? missingAlternativeFields(edit.draft)
-            : edit.kind === 'route-variant' ? missingVariantFields(edit.draft)
+        : isRouteEdit(edit) ? missingRouteEditFields(edit)
           : isNetworkEdit(edit) ? missingNetworkFields(edit)
             : missingFields(edit)
     if (missing.length) {
@@ -627,42 +653,36 @@ export default function AdminApp({ userEmail, onSignOut }) {
         }
         selectOwner(id)
         flash('Eiendommen er oppdatert')
-      } else if (edit.kind === 'route') {
-        const original = edit.id ? routes.find((r) => r.id === edit.id) : null
-        const draft = { ...edit.draft, hub: edit.draft.hub || nearestArea(areas, edit.draft.points[0]) || '' }
-        const id = await saveRoute(original, draft)
-        await refreshRoutes()
-        selectRoute(id)
-        flash(edit.id ? 'Ruta er oppdatert' : 'Ny rute opprettet')
-      } else if (edit.kind === 'route-alternative') {
-        const r = routes.find((x) => x.id === edit.draft.routeId)
-        const original = edit.id ? r.alternatives.find((a) => a.id === edit.id) : null
-        // Redrawn so it overlaps another stretch in a variant: say which, and save only when asked again
+      } else if (editedRoute) {
+        // A stretch redrawn so it overlaps another in a variant: say which, and save only when asked again
         // for the same drawing (the warning is tied to the points it was given for)
         const pointsKey = JSON.stringify(edit.draft.points)
-        if (edit.draft.overlapWarning?.pointsKey !== pointsKey) {
-          const names = await alternativeConflicts(original, edit.draft, r)
+        if (edit.kind === 'route-alternative' && edit.id && edit.draft.overlapWarning?.pointsKey !== pointsKey) {
+          const names = await alternativeConflicts({ id: edit.id }, edit.draft, editedRoute)
           if (names.length) {
-            updateDraft({ overlapWarning: { pointsKey, names } })
+            setEdit((prev) => prev && { ...prev, leaveTo: null, draft: { ...prev.draft, overlapWarning: { pointsKey, names } } })
             return
           }
         }
-        await saveAlternative(original, edit.draft, r)
+        const message = await saveRouteTool(editedRoute, edit)
+        // The editor stays open: on the tool asked for, the list the stretch or variant is in, or the same tool
+        const fresh = (await refreshRoutes())?.find((r) => r.id === editedRoute.id)
+        goToTool(fresh, edit.leaveTo || { tool: ROUTE_LISTS[edit.kind] || edit.kind })
+        const loose = edit.kind === 'route-line' ? fresh?.alternatives.filter((a) => a.detached).length : 0
+        flash(loose ? `Ruta er lagret, men ${loose} av strekningene må tegnes på nytt` : message)
+        return
+      } else if (edit.kind === 'route') {
+        const draft = { ...edit.draft, hub: edit.draft.hub || nearestArea(areas, edit.draft.points[0]) || '' }
+        const id = await saveRoute(null, draft)
         await refreshRoutes()
-        flash(edit.id ? 'Strekningen er oppdatert' : 'Strekningen er lagt til')
-      } else if (edit.kind === 'route-variant') {
-        const r = routes.find((x) => x.id === edit.draft.routeId)
-        const original = edit.id ? r.variants.find((v) => v.id === edit.id) : null
-        const id = await saveVariant(original, edit.draft, r)
-        await refreshRoutes()
-        selectRoute(r.id, id)
-        flash(edit.id ? 'Varianten er oppdatert' : 'Ny variant opprettet')
+        selectRoute(id)
+        flash('Ny rute opprettet')
       } else if (isNetworkEdit(edit) && edit.id) {
         const message = await saveNetworkTool(networks.find((n) => n.id === edit.id), edit)
         // The editor stays open, on the tool asked for or a fresh go at the same one
         const fresh = (await refreshNetworks())?.find((n) => n.id === edit.id)
         const { color, kind } = edit.draft
-        goToNetworkTool(fresh, edit.leaveTo || { tool: edit.kind, whole: edit.draft.whole, part: edit.draft.part, style: color && kind ? { color, kind } : undefined })
+        goToTool(fresh, edit.leaveTo || { tool: edit.kind, whole: edit.draft.whole, part: edit.draft.part, style: color && kind ? { color, kind } : undefined })
         flash(message)
         return
       } else if (edit.kind === 'network') {
@@ -723,19 +743,20 @@ export default function AdminApp({ userEmail, onSignOut }) {
         navigate({ mode: 'ruter' })
         flash('Ruta er slettet')
         await refreshRoutes()
-      } else if (edit.kind === 'route-alternative') {
-        await deleteAlternative({ id: edit.id })
-        flash('Strekningen er slettet')
-        await refreshRoutes()
-      } else if (edit.kind === 'route-variant') {
-        await deleteVariant({ id: edit.id })
-        selectRoute(edit.draft.routeId)
-        flash('Varianten er slettet')
-        await refreshRoutes()
+      } else if (ROUTE_LISTS[edit.kind]) {
+        const isVariant = edit.kind === 'route-variant'
+        if (isVariant) await deleteVariant({ id: edit.id })
+        else await deleteAlternative(editedRoute, { id: edit.id })
+        // The variant shown may be the one that went
+        selectRoute(editedRoute.id)
+        const fresh = (await refreshRoutes())?.find((r) => r.id === editedRoute.id)
+        goToTool(fresh, { tool: ROUTE_LISTS[edit.kind] })
+        flash(isVariant ? 'Varianten er slettet' : 'Strekningen er slettet')
+        return
       } else if (edit.kind === 'network-part') {
         await removePart(editedNetwork, edit.draft.part, snapM)
         const fresh = (await refreshNetworks())?.find((n) => n.id === edit.id)
-        goToNetworkTool(fresh, { tool: 'network-part' })
+        goToTool(fresh, { tool: 'network-part' })
         flash('Stien er fjernet')
         return
       } else if (edit.kind === 'network') {
@@ -788,7 +809,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           snapM={snapM}
           onSnapM={changeSnapM}
           onRestartStretch={restartStretch}
-          onLeave={leaveNetworkTool}
+          onLeave={leaveTool}
           saving={saving}
           placing={placing}
           tried={tried}
@@ -798,25 +819,22 @@ export default function AdminApp({ userEmail, onSignOut }) {
           onUndoPoint={undoPoint}
           onFinishDraw={finishDrawing}
         />
-      ) : edit.kind === 'route-alternative' ? (
-        <AlternativeEditForm
+      ) : editedRoute ? (
+        <RouteEditorForm
+          key={edit.startedAt}
           edit={edit}
-          route={routes.find((r) => r.id === edit.draft.routeId)}
+          route={editedRoute}
+          areas={areas}
           placing={placing}
           tried={tried}
-          onCancel={cancelEdit}
+          busy={saving || uploading}
+          onLeave={leaveTool}
+          onMoveVariant={(id, step) => handleMoveVariant(editedRoute, id, step)}
           onChange={updateDraft}
           onStartDraw={restartDrawing}
           onUndoPoint={undoPoint}
           onFinishDraw={finishDrawing}
-        />
-      ) : edit.kind === 'route-variant' ? (
-        <VariantEditForm
-          edit={edit}
-          route={routes.find((r) => r.id === edit.draft.routeId)}
-          tried={tried}
-          onCancel={cancelEdit}
-          onChange={updateDraft}
+          onUploadingChange={setUploading}
         />
       ) : isRouteEdit(edit) ? (
         <RouteEditForm
@@ -932,17 +950,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
             onBack={() => navigate({ mode: 'ruter' })}
             onSelectPoint={selectPoint}
             onSelectOwner={selectOwner}
-            onEditRoute={() => editRoute(route)}
-            admin={(
-              <RouteVariantsAdmin
-                route={route}
-                onNewAlternative={() => newAlternative(route)}
-                onEditAlternative={(alt) => editAlternative(route, alt)}
-                onNewVariant={() => newVariant(route)}
-                onEditVariant={(v) => editVariant(route, v)}
-                onMoveVariant={(id, step) => handleMoveVariant(route, id, step)}
-              />
-            )}
+            onEditRoute={() => openRouteTool(route, ROUTE_TOOLS[0].kind)}
           />
         )
       }
@@ -1018,7 +1026,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
               <NetworkEditFooter
                 edit={edit}
                 network={editedNetwork}
-                onLeave={leaveNetworkTool}
+                onLeave={leaveTool}
                 tried={tried}
                 saving={saving}
                 confirmDelete={confirmDelete}
@@ -1027,21 +1035,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
                 onDelete={handleDelete}
                 onCancel={cancelEdit}
               />
-            ) : isRouteSubEdit(edit) ? (
-              <RouteVariantEditFooter
+            ) : editedRoute ? (
+              <RouteEditorFooter
                 edit={edit}
-                route={routes.find((r) => r.id === edit.draft.routeId)}
-                tried={tried}
-                saving={saving}
-                confirmDelete={confirmDelete}
-                saveError={saveError}
-                onSave={handleSave}
-                onDelete={handleDelete}
-                onCancel={cancelEdit}
-              />
-            ) : isRouteEdit(edit) ? (
-              <RouteEditFooter
-                edit={edit}
+                route={editedRoute}
                 tried={tried}
                 saving={saving}
                 uploading={uploading}
@@ -1049,6 +1046,16 @@ export default function AdminApp({ userEmail, onSignOut }) {
                 saveError={saveError}
                 onSave={handleSave}
                 onDelete={handleDelete}
+                onLeave={leaveTool}
+              />
+            ) : isRouteEdit(edit) ? (
+              <RouteEditFooter
+                edit={edit}
+                tried={tried}
+                saving={saving}
+                uploading={uploading}
+                saveError={saveError}
+                onSave={handleSave}
                 onCancel={cancelEdit}
               />
             ) : (
@@ -1095,6 +1102,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           onEntryClick={worklogMode ? toggleEntry : selectPoint}
           onOwnerClick={selectOwner}
           onRouteClick={selectRoute}
+          onAlternativeClick={handleAlternativeClick}
           onNetworkClick={selectNetwork}
           onPartClick={handlePartClick}
           onNetworkVertexMove={handleNetworkVertexMove}
@@ -1143,10 +1151,13 @@ export default function AdminApp({ userEmail, onSignOut }) {
             <div className={`wl-place-banner ${placing ? 'active' : ''}`}>
               <span>{placing && edit.kind === 'network-path' && drawCount === 0
                 ? 'Trykk på en sti i nettverket for å starte'
+                : placing && edit.kind === 'route-alternative' && drawCount === 0
+                ? 'Trykk på ruta der den skal starte'
                 : placing && drawCount === 0
                 ? 'Klikk i kartet for å starte'
                 : placing
                 ? `${drawCount} ${drawCount === 1 ? 'punkt' : 'punkter'} · klikk i kartet for å legge til${drawGeom === 'poly' && drawCount >= GEOM_MIN.poly ? ', eller klikk første punkt for å lukke' : ''}`
+                : editedRoute && !unsavedEdit ? 'Dra punktene for å endre linja'
                 : drawCount ? `${drawCount} punkter plassert · husk å lagre` : 'Ikke tegnet'}</span>
               {placing && drawCount > 0 && <button type="button" onClick={undoPoint}>Angre siste</button>}
               {placing && drawCount >= GEOM_MIN[drawGeom] && <button type="button" onClick={finishDrawing}>Fullfør</button>}
@@ -1169,7 +1180,11 @@ export default function AdminApp({ userEmail, onSignOut }) {
             <div className="wl-place-banner active">
               <span>{edit.draft.part == null ? 'Trykk på biten du vil fjerne' : 'Trykk på en annen bit for å velge den i stedet'}</span>
             </div>
-          ) : edit && edit.kind !== 'owner' && !isNetworkEdit(edit) && (
+          ) : edit?.kind === 'route-alternatives' && editedRoute?.alternatives.length ? (
+            <div className="wl-place-banner active">
+              <span>Trykk på en avstikker eller omvei for å endre den</span>
+            </div>
+          ) : edit && edit.kind !== 'owner' && !isNetworkEdit(edit) && !isRouteEdit(edit) && (
             <div className={`wl-place-banner ${placing ? 'active' : ''}`}>
               <span>{placing ? `Klikk i kartet for å plassere ${placeName}` : `Dra markøren for å justere ${placeName}`}</span>
               <button type="button" onClick={() => setPlacing((p) => !p)}>{placing ? 'Avbryt' : 'Plasser på nytt'}</button>
@@ -1182,12 +1197,15 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
       {edit?.leaveTo && (
         <UnsavedDialog
-          edit={edit}
+          text={(editedRoute ? routeTexts : networkTexts).UNSAVED[edit.kind]}
+          saveLabel={(editedRoute ? routeTexts : networkTexts).SAVE_LABELS[edit.kind]}
+          missing={editedRoute ? missingRouteEditFields(edit) : missingNetworkFields(edit)}
+          cancelling={Boolean(edit.leaveTo.cancel)}
           saving={saving}
           saveError={saveError}
           onSave={handleSave}
           onStay={() => setEdit((prev) => prev && { ...prev, leaveTo: null })}
-          onDiscard={() => goToNetworkTool(editedNetwork, edit.leaveTo)}
+          onDiscard={() => goToTool(editedNetwork || editedRoute, edit.leaveTo)}
         />
       )}
     </div>
