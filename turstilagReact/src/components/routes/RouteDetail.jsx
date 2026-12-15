@@ -82,24 +82,6 @@ export default function RouteDetail({ route: wholeRoute, variantId, onSelectVari
 
       <AlongStrip route={route} along={along} />
 
-      <div className="wl-heading wl-subheading">
-        <h2 className="wl-h2">Underveis</h2>
-        {route.direction && <span className="wl-mono">{route.direction}</span>}
-      </div>
-      <div className="wl-list wl-underveis">
-        {along.map((a) => (
-          <button key={a.key} type="button" className="wl-underveis-row" onClick={() => onSelectPoint(a.key)}>
-            <span className="wl-mono wl-underveis-km">{a.kmTo != null ? `${fmtKm(a.km)}–${fmtKm(a.kmTo)}` : `km ${fmtKm(a.km)}`}</span>
-            <KindSquare type={a.kind} size={24} />
-            <span className="wl-area-row-main">
-              <span className="wl-entry-title">{a.title}</span>
-              <span className="wl-mono">{a.sub}</span>
-            </span>
-          </button>
-        ))}
-        {along.length === 0 && <p className="wl-empty">Ingen registrerte punkter langs ruta ennå.</p>}
-      </div>
-
       {routeOwners.length > 0 && (
         <>
           <div className="wl-heading wl-subheading">
@@ -118,6 +100,24 @@ export default function RouteDetail({ route: wholeRoute, variantId, onSelectVari
           </div>
         </>
       )}
+
+      <div className="wl-heading wl-subheading">
+        <h2 className="wl-h2">Underveis</h2>
+        {route.direction && <span className="wl-mono">{route.direction}</span>}
+      </div>
+      <div className="wl-list wl-underveis">
+        {along.map((a) => (
+          <button key={a.key} type="button" className="wl-underveis-row" onClick={() => onSelectPoint(a.key)}>
+            <span className="wl-mono wl-underveis-km">{a.kmTo != null ? `${fmtKm(a.km)}–${fmtKm(a.kmTo)}` : `km ${fmtKm(a.km)}`}</span>
+            <KindSquare type={a.kind} size={24} />
+            <span className="wl-area-row-main">
+              <span className="wl-entry-title">{a.title}</span>
+              <span className="wl-mono">{a.sub}</span>
+            </span>
+          </button>
+        ))}
+        {along.length === 0 && <p className="wl-empty">Ingen registrerte punkter langs ruta ennå.</p>}
+      </div>
     </>
   )
 }

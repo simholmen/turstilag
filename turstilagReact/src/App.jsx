@@ -86,6 +86,7 @@ function App() {
   const [openInfoGroups, setOpenInfoGroups] = useState(() => new Set())
   const [infoAreas, setInfoAreas] = useState([])
   const [difficulty, setDifficulty] = useState(null)
+  const [routeQuery, setRouteQuery] = useState('')
   const [noDataDismissed, setNoDataDismissed] = useState(false)
   // Mobile only: fold the bottom panel away so the map fills the screen. Remembers the selection
   // it was folded on, so picking something else on the map opens the panel again.
@@ -298,7 +299,7 @@ function App() {
           />
         )
       }
-      return <RouteList routes={routes} difficulty={difficulty} onDifficulty={setDifficulty} onSelect={selectRoute} />
+      return <RouteList routes={routes} areas={areas} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} />
     }
 
     if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} onSelect={selectOwner} />

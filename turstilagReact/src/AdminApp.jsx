@@ -147,6 +147,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const [openInfoGroups, setOpenInfoGroups] = useState(() => new Set())
   const [infoAreas, setInfoAreas] = useState([])
   const [difficulty, setDifficulty] = useState(null)
+  const [routeQuery, setRouteQuery] = useState('')
 
   const [edit, setEdit] = useState(null)
   const [placing, setPlacing] = useState(false)
@@ -980,7 +981,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           />
         )
       }
-      return <RouteList routes={routes} difficulty={difficulty} onDifficulty={setDifficulty} onSelect={selectRoute} onNewRoute={newRoute} />
+      return <RouteList routes={routes} areas={areas} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} onNewRoute={newRoute} />
     }
 
     if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} onSelect={selectOwner} onNewOwner={newOwner} />
