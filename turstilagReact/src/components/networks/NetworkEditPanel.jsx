@@ -1,5 +1,6 @@
 import eraser from 'lucide-static/icons/eraser.svg?raw'
 import info from 'lucide-static/icons/info.svg?raw'
+import pointer from 'lucide-static/icons/mouse-pointer-click.svg?raw'
 import move from 'lucide-static/icons/move.svg?raw'
 import palette from 'lucide-static/icons/palette.svg?raw'
 import spline from 'lucide-static/icons/spline.svg?raw'
@@ -11,6 +12,7 @@ import { SAVE_LABELS } from './saveLabels'
 
 const svg = (raw) => raw.slice(raw.indexOf('<svg'))
 const TOOL_ICONS = {
+  'network-part': svg(pointer),
   'network-path': svg(spline),
   'network-style': svg(palette),
   'network-shape': svg(move),
@@ -35,13 +37,14 @@ export function NetworkEditForm({
   const set = (key) => (event) => onChange({ [key]: event.target.value })
   const areaOptions = [...areas].sort((a, b) => a.name.localeCompare(b.name, 'nb'))
   const isNew = !edit.id
+  const clicked = kind === 'network-part' && draft.part != null ? network?.parts[draft.part] : null
   const part = kind === 'network-remove' && draft.whole && draft.part != null ? network?.parts[draft.part] : null
   const stretch = picksStretch(edit) && draft.from && draft.to && network ? networkPath(network.parts, draft.from, draft.to) : null
 
   return (
     <>
       <div className="wl-pad wl-back-row">
-        <button type="button" className="wl-link-btn" onClick={isNew ? onCancel : () => onLeave({})} disabled={saving}>{isNew ? '← Avbryt' : '← Ferdig'}</button>
+        <button type="button" className="wl-link-btn" onClick={isNew ? onCancel : () => onLeave({})} disabled={saving}>{isNew ? '← Avbryt' : '← Tilbake'}</button>
       </div>
       <div className="wl-heading wl-heading-tight">
         <h1 className="wl-h1">{isNew ? 'Nytt stinettverk' : 'Rediger stinettverk'}</h1>
@@ -143,6 +146,25 @@ export function NetworkEditForm({
           </label>
         )}
 
+        {kind === 'network-part' && (
+          <p className="wl-hint">
+            {clicked
+              ? `Valgt sti: ca. ${fmtDist(partLengthM(clicked))}, fra kryss til kryss. Skal du bare endre et stykke, bruk «Farge og type» eller «Fjern sti».`
+              : 'Trykk på en sti i kartet for å bytte farge, linjetype eller fjerne den.'}
+          </p>
+        )}
+
+        {clicked && (
+          <StylePicker
+            label="Farge og linjetype for stien"
+            color={draft.color}
+            kind={draft.kind}
+            onChange={onChange}
+            hint={draft.color && draft.kind ? undefined
+              : `Stien har ulike ${!draft.color && !draft.kind ? 'farger og linjetyper' : draft.color ? 'linjetyper' : 'farger'}. De beholdes hvis du ikke velger noe her.`}
+          />
+        )}
+
         {SCOPES[kind] && (
           <div className="wl-segmented">
             {SCOPES[kind].map(([whole, label]) => (
@@ -203,27 +225,31 @@ export function NetworkEditForm({
   )
 }
 
-// Sticky footer. In the editor, saving keeps it open and «Ferdig» closes it. The
-// network is deleted from «Navn og info».
+// Sticky footer. In the editor, saving keeps it open and «Ferdig» closes it;
+// with something unsaved that button is «Avbryt», which asks before throwing it away. The
+// network is deleted from «Navn og info», and a clicked path from «Velg sti».
 export function NetworkEditFooter({ edit, network, tried, saving, confirmDelete, saveError, onSave, onDelete, onCancel, onLeave }) {
   const missing = missingNetworkFields(edit)
   const isNew = !edit.id
-  const canDelete = edit.kind === 'network' && !isNew
+  const onPart = edit.kind === 'network-part' && edit.draft.part != null
+  const canDelete = onPart || (edit.kind === 'network' && !isNew)
   const dirty = isNew || Boolean(network && networkEditDirty(edit, network))
 
   return (
     <div className="wl-footer">
       {tried && missing.length > 0 && <span className="wl-error">Mangler: {missing.join(', ')}</span>}
       {saveError && <span className="wl-error">{saveError}</span>}
-      {canDelete && confirmDelete && <span className="wl-hint">Bekreft: hele «{network?.name}» slettes, med alle stiene.</span>}
+      {canDelete && confirmDelete && (
+        <span className="wl-hint">{onPart ? 'Bekreft: den valgte stien fjernes, fra kryss til kryss.' : `Bekreft: hele «${network?.name}» slettes, med alle stiene.`}</span>
+      )}
       <div className="wl-row">
         {canDelete && (
           <button type="button" className={`wl-btn danger ${confirmDelete ? 'confirm' : ''}`} onClick={onDelete} disabled={saving}>
-            {confirmDelete ? 'Bekreft sletting' : 'Slett nettverket'}
+            {onPart ? (confirmDelete ? 'Bekreft' : 'Fjern stien') : (confirmDelete ? 'Bekreft sletting' : 'Slett nettverket')}
           </button>
         )}
         <span className="wl-spacer" />
-        <button type="button" className="wl-btn" onClick={isNew ? onCancel : () => onLeave({})} disabled={saving}>{isNew ? 'Avbryt' : 'Ferdig'}</button>
+        <button type="button" className="wl-btn" onClick={isNew ? onCancel : () => onLeave({ cancel: dirty })} disabled={saving}>{dirty ? 'Avbryt' : 'Ferdig'}</button>
         <button type="button" className={`wl-btn ${edit.kind === 'network-remove' ? 'danger confirm' : 'primary'}`} onClick={onSave} disabled={saving || !dirty}>
           {saving ? 'Lagrer…' : isNew ? 'Opprett stinettverk' : SAVE_LABELS[edit.kind] || 'Lagre endringer'}
         </button>

@@ -26,6 +26,8 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 
 - Stinettverk: all redigering er samlet bak én knapp, «Rediger stinettverk», og du blir værende der når
   du lagrer ([#24](https://github.com/simholmen/turstilag/issues/24))
+- Stinettverk: trykk på en sti i kartet for å bytte farge og linjetype eller fjerne den
+  ([#42](https://github.com/simholmen/turstilag/issues/42))
 - Stinettverk: fjern bare et stykke av en sti, ikke bare hele biten fra kryss til kryss
 - Stinettverk: tydelig spørsmål midt på skjermen hvis du går videre uten å ha lagret
 - Tegning i kartet: «Fullfør» vises først når det er tegnet nok

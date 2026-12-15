@@ -28,6 +28,8 @@ export default function NetworkDetail({ network, areas, onBack, onEdit }) {
         {onEdit && <button type="button" className="wl-btn small" onClick={onEdit}><Icon html={PENCIL} />Rediger stinettverk</button>}
       </div>
 
+      {onEdit && network.parts.length > 0 && <p className="wl-pad wl-hint">Trykk på en sti i kartet for å endre eller fjerne den.</p>}
+
       <div className="wl-facts">
         {facts.map((f) => (
           <div key={f.key}>
