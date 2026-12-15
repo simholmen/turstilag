@@ -56,7 +56,7 @@ export function LegendRows({ usedTypes, layers, hasOwners = false, mode = 'arbei
             <>
               {Object.entries(LINE_KINDS).map(([key, k], i) => (
                 <div key={key} className={`wl-legend-row ${i === 0 && types.length ? 'wl-legend-area' : ''}`}>
-                  <LineSwatch kind={key} width={30} />{k.label}
+                  <LineSwatch kind={key} width={30} />{k.legend || k.label}
                 </div>
               ))}
               {Object.entries(LINE_COLORS).map(([key, c], i) => (

@@ -10,7 +10,7 @@ const Icon = ({ html }) => <span className="wl-ico" dangerouslySetInnerHTML={{ _
 // `onEdit` (admin) opens the editor, where every change to the network is made.
 export default function NetworkDetail({ network, areas, onBack, onEdit }) {
   const area = areas.find((a) => a.id === network.hubId)
-  // The kinds of line the network is made of, e.g. "Rød merket tursti" and "Blå turvei"
+  // The kinds of line the network is made of, e.g. "Rød tursti" and "Blå turvei"
   const styles = [...new Map(network.segments.map((s) => [`${s.color}:${s.kind}`, s])).values()]
 
   const facts = [

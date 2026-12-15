@@ -13,6 +13,8 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   når du går tilbake fra et punkt.
 - Stinettverk: viser hvor langt nettverket er til sammen, i stedet for antall kryss og blindender
   ([#23](https://github.com/simholmen/turstilag/issues/23))
+- Stinettverk: linjetypene heter nå Bilvei / trafikkert vei, Turvei og Tursti
+  ([#22](https://github.com/simholmen/turstilag/issues/22))
 
 **For admin**
 
