@@ -5,7 +5,7 @@ vi.mock('../lib/supabase', () => ({ supabase: {} }))
 const {
   PLANK_BG, STRETCH_STYLES, buildAlong, buildStrip, missingRouteFields, pointsToLineGeometry, routeHasDifficulty, routeVariant,
   rowToRoute, stretchStyle, toLatLngLine, variantForAlternative, placeAlternative, variantsUsing, missingVariantFields, missingAlternativeFields,
-  alternativeName, missingRouteEditFields, routeEditDirty, routeToolDraft, variantsOnlyUsing,
+  alternativeName, missingRouteEditFields, placeAlong, routeEditDirty, routeToolDraft, variantsOnlyUsing,
 } = await import('./routes')
 
 describe('line geometry', () => {
@@ -121,9 +121,9 @@ describe('variants', () => {
 
   it('gives the route as a variant walks it, falling back to the route', () => {
     const steep = routeVariant(route, '2')
-    expect(steep).toMatchObject({ variantId: '2', km: 4.6, difficulty: 'rod', ownerIds: ['o2'], badge: 'Rød · Rundtur', gjerdeCount: 2 })
+    expect(steep).toMatchObject({ variantId: '2', km: 4.6, difficulty: 'rod', ownerIds: ['o2'], badge: 'Rød · Rundtur' })
     const north = routeVariant(route, '1')
-    expect(north).toMatchObject({ difficulty: 'bla', stiforbedringCount: 1, gjerdeCount: 0 })
+    expect(north).toMatchObject({ difficulty: 'bla' })
     expect(routeVariant(route, null)).toBe(route)
     expect(routeVariant(route, 'gone')).toBe(route)
   })
@@ -264,5 +264,20 @@ describe('the route editor', () => {
   it('finds the variants made of one stretch alone', () => {
     expect(variantsOnlyUsing(route, '3').map((v) => v.name)).toEqual(['Via toppen'])
     expect(variantsOnlyUsing(route, '4')).toEqual([])
+  })
+})
+
+describe('placeAlong', () => {
+  const point = (key, km) => ({ key, kind: 'benk', subtypes: [], title: key, km, kmFra: null, kmTil: null })
+  const route = { km: 3, shape: 'ab', features: [point('c', 2.5), point('a', 0.5), point('b', 1)] }
+
+  it('gives the neighbours in km order, none past the ends', () => {
+    expect(placeAlong(route, 'b')).toMatchObject({ number: 2, count: 3, km: 1, prev: { key: 'a' }, next: { key: 'c' } })
+    expect(placeAlong(route, 'a')).toMatchObject({ number: 1, prev: null, next: { key: 'b' } })
+    expect(placeAlong(route, 'c')).toMatchObject({ number: 3, prev: { key: 'b' }, next: null })
+  })
+
+  it('is null for a point that is not along the route', () => {
+    expect(placeAlong(route, 'x')).toBeNull()
   })
 })

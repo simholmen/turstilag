@@ -10,8 +10,8 @@ import pencil from 'lucide-static/icons/pencil.svg?raw'
 const PENCIL = pencil.slice(pencil.indexOf('<svg'))
 
 // One skeleton for every kind — which fact cards show depends on the entry's kind, subtype and
-// geometry. `onEditEntry` is only passed in admin.
-export default function PointDetail({ entry, areas, owners, parcels, routes, backLabel, onBack, onSelectArea, onSelectOwner, onSelectRoute, onEditEntry }) {
+// geometry. `stepper` goes under the back link. `onEditEntry` is only passed in admin.
+export default function PointDetail({ entry, areas, owners, parcels, routes, backLabel, stepper, onBack, onSelectArea, onSelectOwner, onSelectRoute, onEditEntry }) {
   const t = TYPES[entry.type] || TYPES.annet
   const sub = entrySubtypeLabel(entry)
   // One "Om …" box per subtype that has shared copy (Annen type is described in the entry's own text)
@@ -39,6 +39,8 @@ export default function PointDetail({ entry, areas, owners, parcels, routes, bac
       <div className="wl-pad wl-back-row">
         <button type="button" className="wl-link-btn" onClick={onBack}>{backLabel || `← Alle ${t.plural.toLowerCase()}`}</button>
       </div>
+
+      {stepper}
 
       <ImageGallery key={entry.key} images={entry.images} type={entry.type}>
         {onEditEntry && (
