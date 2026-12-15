@@ -303,6 +303,7 @@ function App() {
             route={route}
             variantId={nav.variant}
             onSelectVariant={(variant) => selectRoute(route.id, variant)}
+            entries={entries}
             owners={ownerViews}
             onBack={() => navigate({ mode: 'ruter' })}
             onSelectPoint={selectPoint}
@@ -310,7 +311,7 @@ function App() {
           />
         )
       }
-      return <RouteList routes={routes} areas={areas} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} />
+      return <RouteList routes={routes} areas={areas} entries={entries} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} />
     }
 
     if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} onSelect={selectOwner} />

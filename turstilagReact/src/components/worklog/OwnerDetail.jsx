@@ -117,7 +117,7 @@ export default function OwnerDetail({
               <button key={r.id} type="button" className="wl-route-pill" onClick={() => onSelectRoute?.(r.id)}>
                 <span className="wl-route-pill-line" style={{ background: DIFFICULTY[r.difficulty].color }} />
                 {r.title}
-                <span className="wl-mono">{fmtKm(r.km)} km</span>
+                <span className="wl-mono">{fmtKm(r.walkKm)} km</span>
               </button>
             ))}
           </div>

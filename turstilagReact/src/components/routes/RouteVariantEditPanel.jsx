@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fmtKm } from '../../models/worklog'
 import {
-  ALTERNATIVE_KINDS, ALTERNATIVE_SNAP_M, DIFFICULTY, alternativeName, placeAlternative, previewVariant, variantsOnlyUsing, variantsUsing,
+  ALTERNATIVE_KINDS, ALTERNATIVE_SNAP_M, DIFFICULTY, alternativeName, placeAlternative, previewVariant, variantsOnlyUsing, variantsUsing, walkKm,
 } from '../../models/routes'
 import GeometryDrawField from '../worklog/GeometryDrawField'
 
@@ -140,7 +140,7 @@ export function VariantEditForm({ edit, route, tried, onChange }) {
           <div className="wl-place-row">
             <span className="wl-place-text">
               {previewError || (preview?.skipped ? 'Noen av strekningene overlapper – fjern en av dem' : preview
-                ? `${fmtKm(preview.km)} km (Standard: ${fmtKm(route.km)} km)`
+                ? `${fmtKm(walkKm({ ...preview, alternativeIds: ticked }, route.shape, route.alternatives))} km (Standard: ${fmtKm(route.walkKm)} km)`
                 : 'Velg strekninger for å se lengden')}
             </span>
           </div>
@@ -211,7 +211,7 @@ export function VariantList({ route, onOpen, onMove }) {
             <button type="button" className="wl-area-row-main wl-link-row" onClick={() => onOpen(v.id)}>
               <span className="wl-area-name">{v.name}</span>
               <span className={v.skipped ? 'wl-error' : 'wl-mono'}>
-                {v.skipped ? 'Strekninger overlapper – rediger varianten' : `${fmtKm(v.km)} km · ${v.alternativeIds.length} ${v.alternativeIds.length === 1 ? 'strekning' : 'strekninger'}`}
+                {v.skipped ? 'Strekninger overlapper – rediger varianten' : `${fmtKm(v.walkKm)} km · ${v.alternativeIds.length} ${v.alternativeIds.length === 1 ? 'strekning' : 'strekninger'}`}
               </span>
             </button>
             <button type="button" className="wl-btn small" disabled={i === 0} onClick={() => onMove(v.id, -1)} aria-label={`Flytt ${v.name} opp`}>↑</button>
