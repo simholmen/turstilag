@@ -206,6 +206,8 @@ textarea {
 }
 
 .wl-scroll {
+  /* Room for the scrollbar even when there is none, so nothing moves sideways as it comes and goes */
+  scrollbar-gutter: stable;
   flex: 1;
   overflow: auto;
   min-height: 0;
@@ -2953,6 +2955,24 @@ textarea.wl-input {
   display: flex;
   justify-content: space-between;
   margin-top: 12px;
+}
+
+.wl-stepper {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px var(--pad);
+  background: var(--paper);
+}
+
+.wl-stepper .wl-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 
 .wl-underveis-row {

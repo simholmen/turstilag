@@ -43,6 +43,7 @@ import InfoList from './components/info/InfoList'
 import PointDetail from './components/info/PointDetail'
 import RouteList from './components/routes/RouteList'
 import RouteDetail from './components/routes/RouteDetail'
+import AlongStepper from './components/routes/AlongStepper'
 import { RouteEditorFooter, RouteEditorForm } from './components/routes/RouteEditor'
 import * as routeTexts from './components/routes/saveLabels'
 import { EditFooter, EditForm } from './components/worklog/EditPanel'
@@ -201,11 +202,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsavedEdit])
 
-  const navigate = useCallback((patch) => {
+  // `replace` swaps the current step in the browser history instead of adding one
+  const navigate = useCallback((patch, { replace = false } = {}) => {
     setNav((prev) => {
       const next = { ...prev, point: null, route: null, variant: null, network: null, ...patch }
       const search = buildSearch(next)
-      if (search !== window.location.search) window.history.pushState(null, '', search)
+      if (search !== window.location.search) window.history[replace ? 'replaceState' : 'pushState'](null, '', search)
       return next
     })
   }, [])
@@ -959,6 +961,15 @@ export default function AdminApp({ userEmail, onSignOut }) {
             parcels={parcels}
             routes={routes}
             backLabel={route ? '← Tilbake til ruta' : '← Alle turruter'}
+            stepper={route && (
+              <AlongStepper
+                route={route}
+                variantId={nav.variant}
+                pointKey={point.key}
+                // Replaces, so the browser's back goes to the route however many points were stepped through
+                onStep={(key) => navigate({ route: nav.route, variant: nav.variant, point: key }, { replace: true })}
+              />
+            )}
             onBack={() => navigate({ route: nav.route, variant: nav.variant })}
             onSelectArea={(id) => { setInfoAreas([id]); navigate({ mode: 'finnes' }) }}
             onSelectOwner={selectOwner}

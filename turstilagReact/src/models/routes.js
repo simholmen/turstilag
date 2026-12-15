@@ -110,11 +110,6 @@ const rowToVariant = (row, features = [], ownerIds = []) => ({
   skipped: row.skipped || 0,
 })
 
-const counts = (features) => ({
-  gjerdeCount: features.filter((f) => f.kind === 'gjerdeklyver').length,
-  stiforbedringCount: features.filter((f) => f.kind === 'stiforbedring').length,
-})
-
 const badgeOf = (difficulty, shape) => `${DIFFICULTY[difficulty].label} · ${SHAPES[shape]}`
 
 // The route as stored is its Standard variant: `km`, `latLngs`, `features` and the rest are always
@@ -147,7 +142,6 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
     badge: badgeOf(difficulty, shape),
     features,
     ownerIds,
-    ...counts(features),
     variantId: null,
     variantName: row.variant_name || '',
     variants,
@@ -175,7 +169,6 @@ export const routeVariant = (route, variantId) => {
     features: v.features,
     ownerIds: v.ownerIds,
     badge: badgeOf(difficulty, route.shape),
-    ...counts(v.features),
   }
 }
 
@@ -247,6 +240,14 @@ export const buildAlong = (route, features = route.features) => features
     }
   })
   .sort((a, b) => a.km - b.km)
+
+// Where the point `key` comes along the route as `route` walks it, with its neighbours (null at the ends).
+// Null when it doesn't lie along it.
+export const placeAlong = (route, key) => {
+  const along = buildAlong(route)
+  const i = along.findIndex((a) => a.key === key)
+  return i < 0 ? null : { number: i + 1, count: along.length, km: along[i].km, prev: along[i - 1] || null, next: along[i + 1] || null }
+}
 
 const pct = (km, total) => `${Math.min(100, Math.max(0, total ? (km / total) * 100 : 0))}%`
 
