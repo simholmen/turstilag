@@ -11,6 +11,9 @@ const PENCIL = pencil.slice(pencil.indexOf('<svg'))
 
 // One skeleton for every kind — which fact cards show depends on the entry's kind, subtype and
 // geometry. `stepper` goes under the back link. `onEditEntry` is only passed in admin.
+// Titles longer than this are set smaller, so they don't cover the picture and its arrows
+const LONG_TITLE = 28
+
 export default function PointDetail({ entry, areas, owners, parcels, routes, backLabel, stepper, onBack, onSelectArea, onSelectOwner, onSelectRoute, onEditEntry }) {
   const t = TYPES[entry.type] || TYPES.annet
   const sub = entrySubtypeLabel(entry)
@@ -42,7 +45,7 @@ export default function PointDetail({ entry, areas, owners, parcels, routes, bac
 
       {stepper}
 
-      <ImageGallery key={entry.key} images={entry.images} type={entry.type} subtypes={entry.subtypes}>
+      <ImageGallery key={entry.key} images={entry.images} title={entry.title} type={entry.type} subtypes={entry.subtypes}>
         {onEditEntry && (
           <button type="button" className="wl-hero-edit" onClick={() => onEditEntry(entry)}>
             <span className="wl-ico" dangerouslySetInnerHTML={{ __html: PENCIL }} />Rediger punkt
@@ -50,7 +53,7 @@ export default function PointDetail({ entry, areas, owners, parcels, routes, bac
         )}
         <div className="wl-hero-caption">
           <span className="wl-hero-badge" style={{ background: t.color }}>{sub ? `${t.label} · ${sub}` : t.label}</span>
-          <h1>{entry.title}</h1>
+          <h1 className={entry.title.length > LONG_TITLE ? 'long' : undefined}>{entry.title}</h1>
         </div>
       </ImageGallery>
 
