@@ -11,7 +11,7 @@ import { LegendRows } from './MapLegend'
 // top-left of the map, "Filtre" and "Tegnforklaring", each opening its own panel (one at a time,
 // both closed by default). The badge counts chosen turområder, since with the panel closed that
 // filter is the easiest one to forget is on.
-export default function MapFilterMenu({ areas, areaValue = [], onAreaChange, showAreas, layers, usedTypes, onToggle, onToggleKind, onShowAllKinds, keys, hasOwners, mode }) {
+export default function MapFilterMenu({ areas, areaValue = [], onAreaChange, showAreas, layers, usedTypes, onToggle, onToggleKind, onShowAllKinds, keys, hasOwners, mode, routeOpen }) {
   const [open, setOpen] = useState(null)
   const [folded, setFolded] = useState({ areas: true, layers: false })
   const rootRef = useRef(null)
@@ -112,7 +112,7 @@ export default function MapFilterMenu({ areas, areaValue = [], onAreaChange, sho
         <div className="wl-filter-panel" role="dialog" aria-label="Tegnforklaring">
           <PanelHead title="Tegnforklaring" onClose={() => setOpen(null)} />
           <div className="wl-filter-legend">
-            <LegendRows usedTypes={usedTypes} layers={layers} hasOwners={hasOwners} mode={mode} />
+            <LegendRows usedTypes={usedTypes} layers={layers} hasOwners={hasOwners} mode={mode} routeOpen={routeOpen} />
           </div>
         </div>
       )}

@@ -21,6 +21,7 @@ import {
   nearestOnRoute, routeEditDirty, routeHasDifficulty, routeToolDraft, saveAlternative, saveRoute, saveRouteLine, saveVariant,
   variantsOnlyUsing,
 } from './models/routes'
+import { canPickStart, nearestOnLine, restartRoute } from './models/routeLine'
 import {
   DEFAULT_STYLE, NETWORK_TOOLS, START_SNAP_M, addPath, deleteNetwork, insertNetworkVertex, missingNetworkFields, moveNetworkVertex,
   nearestOnNetwork, networkEditDirty, networkPath, networkStyle, networkToolDraft, picksStretch, readSnapM, removePart, removeStretch, saveNetwork,
@@ -114,6 +115,8 @@ const nearestArea = (areas, [lat, lng]) => {
 const isOwnerEdit = (edit) => Boolean(edit?.kind?.startsWith('owner')) || edit?.kind === 'parcel'
 // 'route' without a routeId in its draft (a new route, one form), or a tool of the route editor (ROUTE_TOOLS)
 const isRouteEdit = (edit) => Boolean(edit?.kind?.startsWith('route'))
+// How far off the route a click for its new start may be: the whole route is in view, so one can't aim well
+const START_PICK_M = 150
 // Draws the route's line or a stretch: a new route, its line, or an alternative stretch
 const drawsRoute = (edit) => edit?.kind === 'route-line' || edit?.kind === 'route-alternative' || (edit?.kind === 'route' && !edit.draft.routeId)
 // 'network' (name etc. — plus the first path when new), or another of the stinettverk editor's tools
@@ -390,7 +393,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
   // Opens one of the route editor's tools, or the stretch or variant `id` (null for a new one)
   const openRouteTool = (r, tool, id = null) => startEdit(tool, ROUTE_LISTS[tool] ? id : r.id, routeToolDraft(tool, r, id), {
-    placing: tool === 'route-alternative' && !id,
+    placing: (tool === 'route-alternative' && !id) || (tool === 'route-ends' && canPickStart(r)),
   })
 
   const handleMoveVariant = async (r, variantId, step) => {
@@ -523,6 +526,13 @@ export default function AdminApp({ userEmail, onSignOut }) {
       if (edit.draft.from) setPlacing(false)
       return
     }
+    // The new start of a round; a click somewhere else on it moves it again
+    if (edit?.kind === 'route-ends') {
+      const near = nearestOnLine(ll, routes.find((r) => r.id === edit.id)?.latLngs || [])
+      if (near && near.distM <= START_PICK_M) updateDraft({ start: near.ll })
+      else flash('Trykk på ruta der den skal starte')
+      return
+    }
     const vertex = accumulatesPoints(edit) ? snapVertex(edit, ll, edit.draft.points.length) : ll
     if (!vertex) {
       flash(edit.kind === 'route-alternative' ? 'Start med å trykke på ruta' : 'Start med å trykke på en sti i nettverket')
@@ -541,7 +551,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
       return { ...prev, draft: { ...prev.draft, ...patch } }
     })
     if (!accumulatesPoints(edit)) setPlacing(false)
-  }, [areas, edit, networks, snapVertex, flash, updateDraft])
+  }, [areas, edit, networks, routes, snapVertex, flash, updateDraft])
 
   const handleDraftMove = useCallback((ll) => updateDraft({ ll }), [updateDraft])
 
@@ -616,6 +626,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
       await saveRouteLine(r, draft.points)
       return 'Ruta er lagret'
     }
+    if (kind === 'route-ends') {
+      await saveRouteLine(r, restartRoute(r, draft).latLngs)
+      return r.direction ? 'Lagret – sjekk at gårretningen fortsatt stemmer' : 'Start og slutt er lagret'
+    }
     if (kind === 'route-alternative') {
       const savedId = await saveAlternative(id ? { id } : null, draft, r)
       if (draft.hadVariant && !draft.asVariant) {
@@ -645,7 +659,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
   const handleSave = async () => {
     const missing = isOwnerEdit(edit) ? missingOwnerEditFields(edit)
-      : isRouteEdit(edit) ? missingRouteEditFields(edit)
+      : isRouteEdit(edit) ? missingRouteEditFields(edit, editedRoute)
         : isNetworkEdit(edit) ? missingNetworkFields(edit)
           : missingFields(edit)
     if (missing.length) {
@@ -864,6 +878,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           edit={edit}
           route={editedRoute}
           areas={areas}
+          entries={entries}
           placing={placing}
           tried={tried}
           busy={saving || uploading}
@@ -1195,11 +1210,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
               keys={LAYER_KEYS[mode]}
               hasOwners={owners.length > 0}
               mode={mode}
+              routeOpen={mode === 'ruter' && Boolean(nav.route)}
             />
           ) : (
             <>
               <div className="wl-map-overlay-left">
-                <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} />
+                <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} routeOpen={mode === 'ruter' && Boolean(nav.route)} />
               </div>
               <MapLayerChips layers={layers} usedTypes={usedTypes} onToggle={toggleLayer} onToggleKind={toggleKind} onShowAllKinds={showAllKinds} keys={LAYER_KEYS[mode]} />
               {mode === 'finnes' && !edit && <MapAreaFilter areas={areas} value={infoAreas} onChange={setInfoAreas} />}
@@ -1250,6 +1266,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
             <div className="wl-place-banner active">
               <span>{edit.draft.part == null ? 'Trykk på biten du vil fjerne' : 'Trykk på en annen bit for å velge den i stedet'}</span>
             </div>
+          ) : edit?.kind === 'route-ends' && placing ? (
+            <div className="wl-place-banner active">
+              <span>{edit.draft.start ? 'Ny start valgt · trykk et annet sted for å flytte den' : 'Trykk på ruta der den skal starte'}</span>
+            </div>
           ) : edit?.kind === 'route-alternatives' && editedRoute?.alternatives.length ? (
             <div className="wl-place-banner active">
               <span>Trykk på en avstikker eller omvei for å endre den</span>
@@ -1273,7 +1293,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
         <UnsavedDialog
           text={editorTexts.UNSAVED[edit.kind]}
           saveLabel={editorTexts.SAVE_LABELS[edit.kind]}
-          missing={editedRoute ? missingRouteEditFields(edit) : editedOwner ? missingOwnerEditFields(edit) : missingNetworkFields(edit)}
+          missing={editedRoute ? missingRouteEditFields(edit, editedRoute) : editedOwner ? missingOwnerEditFields(edit) : missingNetworkFields(edit)}
           cancelling={Boolean(edit.leaveTo.cancel)}
           saving={saving}
           saveError={saveError}

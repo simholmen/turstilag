@@ -424,11 +424,12 @@ function App() {
               keys={LAYER_KEYS[mode]}
               hasOwners={owners.length > 0}
               mode={mode}
+              routeOpen={mode === 'ruter' && Boolean(nav.route)}
             />
           ) : (
             <>
               <div className="wl-map-overlay-left">
-                <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} />
+                <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} routeOpen={mode === 'ruter' && Boolean(nav.route)} />
               </div>
               <MapLayerChips layers={layers} usedTypes={usedTypes} onToggle={toggleLayer} onToggleKind={toggleKind} onShowAllKinds={showAllKinds} keys={LAYER_KEYS[mode]} />
               {mode === 'finnes' && <MapAreaFilter areas={areas} value={infoAreas} onChange={setInfoAreas} />}

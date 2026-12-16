@@ -46,6 +46,7 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - Turruter: tid, stigning og samlet lengde for alle rutene er fjernet. Stigning var ikke fylt ut på noen ruter,
   og tiden ble regnet ut fra den
   ([#27](https://github.com/simholmen/turstilag/issues/27))
+- Turruter: stiforbedringer og bruer vises i kartet først når du åpner en rute, og da bare de som ligger langs den
 - Turruter: antall krysningspunkter og meter stiforbedring er fjernet fra «Langs ruta»
 - Kartet: nye og tydeligere symboler for parkering, benk, krysningspunkt og stiforbedring. Undertypene har fått egne
   symboler, for eksempel kjetting, bru, trapp, klopp, turstiport og bordbenk
@@ -74,6 +75,9 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - Turruter: en ny avstikker eller omvei blir med en gang et valg for turgåerne. Før måtte du lage en
   variant av den etterpå. Du kan når som helst slå av og på om turgåerne kan velge den
   ([#25](https://github.com/simholmen/turstilag/issues/25))
+- Turruter: endre hvor en rute starter og hvilken vei den går, uten å tegne den på nytt. «Start og slutt» i «Rediger
+  rute» viser resultatet med piler i kartet før du lagrer. Rekkefølge, km og parkering følger med
+  ([#47](https://github.com/simholmen/turstilag/issues/47))
 - Eiendommer: all redigering er samlet bak «Rediger eiendom»: teiger, kontaktpersoner, og navn og info. Du blir
   værende der når du lagrer, og du kan trykke på en teig i kartet for å endre den
 - Tegning i kartet: «Fullfør» vises først når det er tegnet nok
