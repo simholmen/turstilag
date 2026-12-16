@@ -115,7 +115,7 @@ export default function RouteDetail({ route: wholeRoute, variantId, onSelectVari
         {along.map((a) => (
           <button key={a.key} type="button" className="wl-underveis-row" onClick={() => onSelectPoint(a.key)}>
             <span className="wl-mono wl-underveis-km">{a.kmTo != null ? `${fmtKm(a.km)}–${fmtKm(a.kmTo)}` : `km ${fmtKm(a.km)}`}</span>
-            <KindSquare type={a.kind} size={24} />
+            <KindSquare type={a.kind} subtypes={a.subtypes} size={24} />
             <span className="wl-area-row-main">
               <span className="wl-entry-title">{a.title}</span>
               <span className="wl-mono">{a.sub}</span>

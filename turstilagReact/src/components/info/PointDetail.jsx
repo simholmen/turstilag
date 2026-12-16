@@ -42,7 +42,7 @@ export default function PointDetail({ entry, areas, owners, parcels, routes, bac
 
       {stepper}
 
-      <ImageGallery key={entry.key} images={entry.images} type={entry.type}>
+      <ImageGallery key={entry.key} images={entry.images} type={entry.type} subtypes={entry.subtypes}>
         {onEditEntry && (
           <button type="button" className="wl-hero-edit" onClick={() => onEditEntry(entry)}>
             <span className="wl-ico" dangerouslySetInnerHTML={{ __html: PENCIL }} />Rediger punkt

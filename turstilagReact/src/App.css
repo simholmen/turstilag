@@ -485,6 +485,13 @@ textarea {
   border-radius: 999px;
 }
 
+/* A subtype's symbol before its name */
+.wl-chip-ico {
+  width: 18px;
+  height: 18px;
+  color: var(--ink);
+}
+
 .wl-chip.on {
   background: #fff;
   border-color: var(--ink);

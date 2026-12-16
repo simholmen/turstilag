@@ -24,7 +24,7 @@ export default function EntryList({ entries, entryId, onToggleEntry, onEditEntry
             <div className={`wl-entry-row ${onEditEntry ? 'with-action' : ''}`} onClick={() => onToggleEntry(entry.key)}>
               <div className="wl-entry-thumb wl-hatch">
                 {entry.images[0] && <img src={imageUrl(entry.images[0])} alt="" loading="lazy" />}
-                <TypeDot type={entry.type} size={24} className="wl-entry-badge" />
+                <TypeDot type={entry.type} subtypes={entry.subtypes} size={24} className="wl-entry-badge" />
               </div>
               <div className="wl-entry-main">
                 <span className="wl-mono">{TYPES[entry.type].label} · {formatDate(entry.date)}</span>

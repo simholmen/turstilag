@@ -2,7 +2,7 @@ import { supabase } from '../lib/supabase'
 import { deleteImages } from '../lib/images'
 import { distanceM, pointsToLineGeometry } from './geometry'
 import { START_SNAP_M, locateOnNetwork, nearestOnNetwork } from './networks'
-import { TYPES, fmtKm, subtypesLabel } from './worklog'
+import { TYPES, fmtKm, pointIcon, subtypesLabel } from './worklog'
 
 export { pointsToLineGeometry }
 
@@ -275,7 +275,7 @@ export const buildAlong = (route, features = route.features) => features
       kind: f.kind,
       subtypes: f.subtypes,
       color: t.color,
-      icon: t.icon,
+      icon: pointIcon(f.kind, f.subtypes),
       km,
       kmTo: span ? f.kmTil : null,
       title: f.title,

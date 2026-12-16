@@ -14,6 +14,8 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - Hva finnes: ryddigere kart. Punkter som ligger tett, er samlet i en sirkel med antall; trykk på den for å zoome
   inn. Når du åpner et punkt, blir de andre små prikker
   ([#45](https://github.com/simholmen/turstilag/issues/45))
+- Kartet: trykk en gang til på det du har åpnet, eller ved siden av i kartet, for å lukke det og se alt igjen. Det
+  gjelder punkter, turruter, eiendommer og stinettverk
 - Hva finnes: eiendommene er skjult fra start. Slå dem på med «Eiendommer» i kartet
 - Eiendommer: ryddigere liste, gruppert etter turområde og med søk, som for turruter og stinettverk
 - Eiendommer på kartet: navn vises bare der det er plass. Zoom inn for å se flere
@@ -45,6 +47,9 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   og tiden ble regnet ut fra den
   ([#27](https://github.com/simholmen/turstilag/issues/27))
 - Turruter: antall krysningspunkter og meter stiforbedring er fjernet fra «Langs ruta»
+- Kartet: nye og tydeligere symboler for parkering, benk, krysningspunkt og stiforbedring. Undertypene har fått egne
+  symboler, for eksempel kjetting, bru, trapp, klopp, turstiport og bordbenk
+  ([#30](https://github.com/simholmen/turstilag/issues/30))
 - Innholdet i panelet til venstre flytter seg ikke lenger sidelengs når rullefeltet kommer og går
 
 **For admin**

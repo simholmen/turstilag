@@ -12,6 +12,7 @@ import { useNetworks } from './hooks/useNetworks'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useGeolocation } from './hooks/useGeolocation'
+import { useMapClicks } from './hooks/useMapClicks'
 import {
   GEOM_MIN, buildAreaViews, deleteArea, deleteEntry, entryGeomType, missingFields, needsRedraw, saveArea, saveEntry,
 } from './models/worklog'
@@ -297,6 +298,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
     setOwnerId(null)
     navigate({ mode: 'stinettverk', network: id })
   }, [navigate])
+
+  const { closeTop, clickPoint, clickOwner, clickRoute, clickNetwork } = useMapClicks({
+    nav, ownerId, setOwnerId, navigate, selectPoint, selectOwner, selectRoute, selectNetwork,
+  })
 
   const toggleEntry = useCallback((key) => setEntryId((prev) => (prev === key ? null : key)), [])
   const toggleLayer = useCallback((key) => setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], [key]: !prev[mode][key] } })), [mode])
@@ -1160,11 +1165,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
           isMobile={isMobile}
           geo={geo}
           onAreaClick={selectArea}
-          onEntryClick={worklogMode ? toggleEntry : selectPoint}
-          onOwnerClick={selectOwner}
-          onRouteClick={selectRoute}
+          onEntryClick={worklogMode ? toggleEntry : clickPoint}
+          onBackgroundClick={closeTop}
+          onOwnerClick={worklogMode ? selectOwner : clickOwner}
+          onRouteClick={clickRoute}
           onAlternativeClick={handleAlternativeClick}
-          onNetworkClick={selectNetwork}
+          onNetworkClick={clickNetwork}
           onPartClick={handlePartClick}
           onParcelClick={handleParcelClick}
           onNetworkVertexMove={handleNetworkVertexMove}
