@@ -94,7 +94,7 @@ export function LegendRows({ usedTypes, layers, hasOwners = false, mode = 'arbei
       )}
       {detailedStretches && Object.entries(SUBTYPES.stiforbedring).map(([key, sub], i) => (
         <div key={key} className={`wl-legend-row ${i === 0 && (types.length || showOwners || showRoutes) ? 'wl-legend-area' : ''}`}>
-          <StretchSwatch subtypes={[key]} detailed />{sub.label}
+          <StretchSwatch subtypes={[key]} detailed /><KindSquare type="stiforbedring" subtypes={[key]} />{sub.label}
         </div>
       ))}
     </>

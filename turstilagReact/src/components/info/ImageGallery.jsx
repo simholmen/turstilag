@@ -4,7 +4,7 @@ import KindSquare from './KindSquare'
 
 // Hero image with a thumb strip (index 0 is the main image), or a hatched placeholder with the kind
 // symbol when there are none. `children` is laid over the hero (scrim, badge, title).
-export default function ImageGallery({ images, type, children }) {
+export default function ImageGallery({ images, type, subtypes, children }) {
   const [index, setIndex] = useState(0)
   const current = Math.min(index, Math.max(images.length - 1, 0))
 
@@ -21,7 +21,7 @@ export default function ImageGallery({ images, type, children }) {
           <img src={imageUrl(images[current])} alt="" />
         ) : (
           <div className="wl-gallery-placeholder">
-            <KindSquare type={type} size={40} />
+            <KindSquare type={type} subtypes={subtypes} size={40} />
             <span className="wl-mono">Bilde mangler</span>
           </div>
         )}

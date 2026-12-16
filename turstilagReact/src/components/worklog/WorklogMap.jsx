@@ -2,7 +2,7 @@ import L from 'leaflet'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AttributionControl, MapContainer, TileLayer, useMap, useMapEvent } from 'react-leaflet'
 import pinIcon from 'lucide-static/icons/map-pin.svg?raw'
-import { TYPES } from '../../models/worklog'
+import { TYPES, pointIcon } from '../../models/worklog'
 import { DIFFICULTY, routeEnds, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
 import { OWNER_ICON, parcelLabel } from '../../models/owners'
 import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath, picksStretch, restyledPart } from '../../models/networks'
@@ -41,26 +41,26 @@ const draftAreaHtml = (name) => `
     <span class="wl-area-pin-count"><span class="wl-ico">${PIN}</span></span>${escapeHtml(name || 'Nytt område')}
   </div>`
 
-const entryHtml = (type, size, selected, draft) => {
-  const t = TYPES[type] || { color: '#5b6259', icon: PIN }
+const entryHtml = ({ type, subtypes }, size, selected, draft) => {
+  const t = TYPES[type] || { color: '#5b6259' }
   const ring = draft
     ? '0 0 0 3px #fff,0 0 0 6px #1b2620,0 3px 8px rgba(0,0,0,.4)'
     : `0 0 0 ${selected ? 3 : 2}px #fff,0 0 0 ${selected ? 7 : 2}px ${t.color}55,0 2px 5px rgba(0,0,0,.35)`
-  const icon = Math.round(size * 0.5)
+  const icon = Math.round(size * 0.56)
   return `
     <div class="wl-entry-pin ${draft ? 'draft' : ''}" style="width:${size}px;height:${size}px;background:${t.color};box-shadow:${ring}">
-      <span class="wl-ico" style="width:${icon}px;height:${icon}px">${t.icon}</span>
+      <span class="wl-ico" style="width:${icon}px;height:${icon}px">${type ? pointIcon(type, subtypes) : PIN}</span>
     </div>`
 }
 
 // "Sign symbol" markers for Hva finnes / Turruter: rounded squares in the kind colour
-const squareHtml = (type, size, selected, faded) => {
+const squareHtml = ({ type, subtypes }, size, selected, faded) => {
   const t = TYPES[type] || TYPES.annet
   const ring = selected ? `0 0 0 3px ${t.color}55,0 3px 8px rgba(0,0,0,.4)` : '0 2px 5px rgba(0,0,0,.35)'
-  const icon = Math.round(size * 0.55)
+  const icon = Math.round(size * 0.64)
   return `
     <div class="wl-square-pin" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 4)}px;background:${t.color};box-shadow:${ring};opacity:${faded ? 0.55 : 1}">
-      <span class="wl-ico" style="width:${icon}px;height:${icon}px">${t.icon}</span>
+      <span class="wl-ico" style="width:${icon}px;height:${icon}px">${pointIcon(type, subtypes)}</span>
     </div>`
 }
 
@@ -127,7 +127,7 @@ const addGeometry = (group, entry, options) => {
 
 function Markers({
   mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing,
-  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert,
+  onAreaClick, onEntryClick, onBackgroundClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape,
 }) {
   const map = useMap()
@@ -151,6 +151,8 @@ function Markers({
 
   useMapEvent('click', (event) => {
     if (placing) onPlace([round(event.latlng.lat), round(event.latlng.lng)])
+    // A click on a line or an area reaches the map too
+    else if (!edit && !event.originalEvent.target.closest?.('.leaflet-interactive')) onBackgroundClick?.()
   })
 
   // Lines are sized to the zoom; restyle them in place rather than redraw the map
@@ -470,7 +472,7 @@ function Markers({
       const addPoint = (entry, target) => {
         const selected = entryId === entry.key
         const size = selected ? 36 : 28
-        const marker = L.marker(entry.ll, { icon: entryIcon(squareHtml(entry.type, size, selected, Boolean(edit)), size), zIndexOffset: selected ? 2000 : 500, interactive })
+        const marker = L.marker(entry.ll, { icon: entryIcon(squareHtml(entry, size, selected, Boolean(edit)), size), zIndexOffset: selected ? 2000 : 500, interactive })
         if (interactive) marker.on('click', () => onEntryClick(entry.key))
         marker.addTo(target)
       }
@@ -557,7 +559,7 @@ function Markers({
         addGeometry(group, entry, { interactive, onClick: () => onEntryClick(entry.key), faded: Boolean(edit), detailed: true })
         const selected = !edit && entryId === entry.key
         const size = selected ? 36 : 28
-        const html = `<div style="opacity:${edit ? 0.55 : 1}">${entryHtml(entry.type, size, selected)}</div>`
+        const html = `<div style="opacity:${edit ? 0.55 : 1}">${entryHtml(entry, size, selected)}</div>`
         const marker = L.marker(entry.ll, { icon: entryIcon(html, size), zIndexOffset: selected ? 2000 : 500, interactive })
         if (interactive) marker.on('click', () => onEntryClick(entry.key))
         marker.addTo(group)
@@ -565,14 +567,14 @@ function Markers({
     }
 
     if (edit?.kind === 'entry' && !drawGeom && draft.ll) {
-      const marker = L.marker(draft.ll, { icon: entryIcon(entryHtml(draft.type, 38, true, true), 38), draggable: true, zIndexOffset: 3000 })
+      const marker = L.marker(draft.ll, { icon: entryIcon(entryHtml(draft, 38, true, true), 38), draggable: true, zIndexOffset: 3000 })
       onDragEnd(marker)
       marker.addTo(group)
     }
 
     // An old stiforbedring point being redrawn as a line stays visible as a guide
     if (edit?.kind === 'entry' && drawGeom && draft.oldGeom?.geomType === 'point' && draft.ll) {
-      L.marker(draft.ll, { icon: entryIcon(squareHtml(draft.type, 28, false, true), 28), interactive: false, zIndexOffset: 400 }).addTo(group)
+      L.marker(draft.ll, { icon: entryIcon(squareHtml(draft, 28, false, true), 28), interactive: false, zIndexOffset: 400 }).addTo(group)
     }
 
     // Multi-vertex drafts: parcels and area entries are closed shapes, routes and line entries open
@@ -616,10 +618,15 @@ function Markers({
   return null
 }
 
+// The tab whose whole overview a view shows, nothing being open in it
+const overviewMode = (key) => key?.match(/^fit:(finnes|stinettverk|ruter|grunneiere):/)?.[1] || null
+
 // Moves the map whenever `view.key` changes: fits to a set of points or flies to one
 function Viewport({ view, isMobile }) {
   const map = useMap()
   const lastKey = useRef(null)
+  // Where the map was before something was opened, to go back to when it is closed
+  const overviewRef = useRef(null)
 
   useEffect(() => {
     const container = map.getContainer()
@@ -630,8 +637,15 @@ function Viewport({ view, isMobile }) {
 
   useEffect(() => {
     if (lastKey.current === view.key) return
+    const from = overviewMode(lastKey.current)
+    const to = overviewMode(view.key)
     lastKey.current = view.key
-    if (view.fly) {
+    const overview = to && !from && overviewRef.current?.mode === to ? overviewRef.current : null
+    if (to) overviewRef.current = null
+    else if (from) overviewRef.current = { mode: from, center: map.getCenter(), zoom: map.getZoom() }
+    if (overview) {
+      map.flyTo(overview.center, overview.zoom, { duration: 0.6 })
+    } else if (view.fly) {
       map.flyTo(view.fly, view.zoom, { duration: 0.6 })
     } else if (view.fit?.length) {
       const padding = isMobile ? [36, 36] : [60, 60]
@@ -649,7 +663,7 @@ function Viewport({ view, isMobile }) {
 export default function WorklogMap({
   mode = 'arbeidslogg', areas, entries, parcels = [], owners = [], routes = [], networks = [], layers = { kinds: [], work: true, owners: true, routes: false },
   areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, version, isMobile, geo,
-  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert,
+  onAreaClick, onEntryClick, onBackgroundClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, children,
 }) {
   const view = useMemo(() => {
@@ -765,6 +779,7 @@ export default function WorklogMap({
           placing={placing}
           onAreaClick={onAreaClick}
           onEntryClick={onEntryClick}
+          onBackgroundClick={onBackgroundClick}
           onOwnerClick={onOwnerClick}
           onPlace={onPlace}
           onDraftMove={onDraftMove}

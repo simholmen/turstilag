@@ -140,7 +140,7 @@ export function EditForm({
                       aria-pressed={subtypes.includes(key)}
                       onClick={() => chooseSubtype(key)}
                     >
-                      {sub.label}
+                      {sub.icon && <span className="wl-ico wl-chip-ico" dangerouslySetInnerHTML={{ __html: sub.icon }} />}{sub.label}
                     </button>
                   ))}
                 </div>

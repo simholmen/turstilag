@@ -32,7 +32,7 @@ export function PointRow({ entry, areaName, dist, onSelect }) {
     <button type="button" className="wl-info-row" onClick={() => onSelect(entry.key)}>
       <div className="wl-entry-thumb wl-hatch">
         {entry.images[0] && <img src={imageUrl(entry.images[0])} alt="" loading="lazy" />}
-        <KindSquare type={entry.type} size={22} className="wl-entry-badge" />
+        <KindSquare type={entry.type} subtypes={entry.subtypes} size={22} className="wl-entry-badge" />
       </div>
       <div className="wl-entry-main">
         <span className="wl-entry-title">{entry.title}</span>

@@ -14,6 +14,7 @@ import { useIsMobile } from './hooks/useIsMobile'
 import { useSheetDrag } from './hooks/useSheetDrag'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useGeolocation } from './hooks/useGeolocation'
+import { useMapClicks } from './hooks/useMapClicks'
 import { buildAreaViews } from './models/worklog'
 import { ALL_KINDS, DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
 import { buildOwnerViews, ownersForArea } from './models/owners'
@@ -188,6 +189,10 @@ function App() {
     navigate({ mode: 'stinettverk', network: id })
   }, [navigate])
 
+  const { closeTop, clickPoint, clickOwner, clickRoute, clickNetwork } = useMapClicks({
+    nav, ownerId, setOwnerId, navigate, selectPoint, selectOwner, selectRoute, selectNetwork,
+  })
+
   const toggleEntry = useCallback((key) => setEntryId((prev) => (prev === key ? null : key)), [])
   const toggleLayer = useCallback((key) => setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], [key]: !prev[mode][key] } })), [mode])
 
@@ -199,7 +204,7 @@ function App() {
     setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], kinds: show ? ALL_KINDS : [] } }))
   }, [mode])
 
-  const onMapEntryClick = worklogMode ? toggleEntry : selectPoint
+  const onMapEntryClick = worklogMode ? toggleEntry : clickPoint
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0
@@ -400,9 +405,10 @@ function App() {
           geo={geo}
           onAreaClick={selectArea}
           onEntryClick={onMapEntryClick}
-          onOwnerClick={selectOwner}
-          onRouteClick={selectRoute}
-          onNetworkClick={selectNetwork}
+          onBackgroundClick={closeTop}
+          onOwnerClick={worklogMode ? selectOwner : clickOwner}
+          onRouteClick={clickRoute}
+          onNetworkClick={clickNetwork}
         >
           {isMobile ? (
             <MapFilterMenu

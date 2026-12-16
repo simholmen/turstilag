@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
 const {
-  TYPES, allowedGeoms, defaultGeom, draftGeoms, entryGeomType, entryGeometry, entryType, fmtArea, fmtDist, fmtKm, groupByArea, groupEntriesByType, matchesQuery,
+  TYPES, allowedGeoms, defaultGeom, draftGeoms, entryGeomType, entryGeometry, entryType, fmtArea, fmtDist, fmtKm, groupByArea, groupEntriesByType, SUBTYPES, matchesQuery, pointIcon,
   hasSubtypes, missingFields, rowToEntry, sortEntriesByDistance, subtypeAbout, subtypeLabel, subtypesLabel, validSubtype,
   validSubtypes, needsRedraw,
 } = await import('./worklog')
@@ -203,5 +203,21 @@ describe('matchesQuery', () => {
     expect(matchesQuery('lima HÅF', ['Håfjellet rundt', 'Lima', undefined])).toBe(true)
     expect(matchesQuery('lima yggen', ['Håfjellet rundt', 'Lima'])).toBe(false)
     expect(matchesQuery('  ', ['x'])).toBe(true)
+  })
+})
+
+describe('pointIcon', () => {
+  it('is the subtype\'s where it has one, else the kind\'s', () => {
+    expect(pointIcon('stiforbedring', ['kjetting'])).toBe(SUBTYPES.stiforbedring.kjetting.icon)
+    expect(pointIcon('gjerdeklyver', ['ombygd'])).toBe(TYPES.gjerdeklyver.icon)
+    expect(pointIcon('gjerdeklyver', ['ombygd', 'hundeluke'])).toBe(SUBTYPES.gjerdeklyver.hundeluke.icon)
+    expect(pointIcon('parkering')).toBe(TYPES.parkering.icon)
+    expect(pointIcon('ukjent', ['x'])).toBe(TYPES.annet.icon)
+  })
+
+  it('gives every stiforbedring its own symbol', () => {
+    const icons = Object.values(SUBTYPES.stiforbedring).map((s) => s.icon)
+    expect(new Set(icons).size).toBe(icons.length)
+    expect(icons.every((icon) => icon?.startsWith('<svg'))).toBe(true)
   })
 })
