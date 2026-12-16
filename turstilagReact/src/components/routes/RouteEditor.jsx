@@ -1,3 +1,4 @@
+import flag from 'lucide-static/icons/flag.svg?raw'
 import info from 'lucide-static/icons/info.svg?raw'
 import list from 'lucide-static/icons/list.svg?raw'
 import split from 'lucide-static/icons/split.svg?raw'
@@ -7,11 +8,13 @@ import EditorTools from '../worklog/EditorTools'
 import GeometryDrawField from '../worklog/GeometryDrawField'
 import { RouteInfoFields } from '../worklog/RouteEditPanel'
 import { AlternativeEditForm, AlternativeList, VariantEditForm, VariantList } from './RouteVariantEditPanel'
+import RouteEndsForm from './RouteEndsForm'
 import { SAVE_LABELS } from './saveLabels'
 
 const svg = (raw) => raw.slice(raw.indexOf('<svg'))
 const TOOL_ICONS = {
   'route-line': svg(spline),
+  'route-ends': svg(flag),
   'route-alternatives': svg(split),
   'route-variants': svg(list),
   route: svg(info),
@@ -23,7 +26,7 @@ const names = (variants) => variants.map((v) => `«${v.name}»`).join(', ')
 // one below (see ROUTE_TOOLS). `onLeave({ tool, id })` switches tool or opens a stretch or variant; without
 // a tool it closes the editor.
 export function RouteEditorForm({
-  edit, route, areas, placing, tried, busy, onLeave, onMoveVariant, onChange, onStartDraw, onUndoPoint, onFinishDraw, onUploadingChange,
+  edit, route, areas, entries, placing, tried, busy, onLeave, onMoveVariant, onChange, onStartDraw, onUndoPoint, onFinishDraw, onUploadingChange,
 }) {
   const { kind, draft } = edit
   const listKind = ROUTE_LISTS[kind]
@@ -55,6 +58,7 @@ export function RouteEditorForm({
           )}
         </div>
       )}
+      {kind === 'route-ends' && <RouteEndsForm route={route} draft={draft} entries={entries} onChange={onChange} />}
       {kind === 'route-alternatives' && <AlternativeList route={route} onOpen={(id) => onLeave({ tool: 'route-alternative', id })} />}
       {kind === 'route-alternative' && <AlternativeEditForm edit={edit} route={route} onChange={onChange} {...drawing} />}
       {kind === 'route-variants' && <VariantList route={route} onOpen={(id) => onLeave({ tool: 'route-variant', id })} onMove={onMoveVariant} />}
@@ -76,7 +80,7 @@ export function RouteEditorFooter({ edit, route, tried, saving, uploading, confi
   const { kind, draft } = edit
   const listKind = ROUTE_LISTS[kind]
   const isList = Object.values(ROUTE_LISTS).includes(kind)
-  const missing = missingRouteEditFields(edit)
+  const missing = missingRouteEditFields(edit, route)
   const dirty = routeEditDirty(edit, route)
   const busy = saving || uploading
   const canDelete = kind === 'route' || (listKind && edit.id)

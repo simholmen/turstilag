@@ -1,7 +1,8 @@
 import { supabase } from '../lib/supabase'
 import { deleteImages } from '../lib/images'
 import { distanceM, pointsToLineGeometry } from './geometry'
-import { START_SNAP_M, locateOnNetwork, nearestOnNetwork } from './networks'
+import { START_SNAP_M, nearestOnNetwork } from './networks'
+import { SAME_PLACE_M, lineKm, restartRoute, stemOf, stretchesInTheWay } from './routeLine'
 import { TYPES, fmtKm, pointIcon, subtypesLabel } from './worklog'
 
 export { pointsToLineGeometry }
@@ -119,28 +120,6 @@ const rowToVariant = (row, features = [], ownerIds = []) => ({
   skipped: row.skipped || 0,
 })
 
-// A route that ends this close to where it started is drawn all the way round, or out and back
-const SAME_PLACE_M = 50
-
-// A loop with a stem is drawn once round and ends where it meets itself, this close. The last stretch
-// before the end is left out of the comparison, being close to it anyway.
-const MEETS_ITSELF_M = 30
-const LAST_STRETCH_M = 200
-
-// The line from the start to where the route meets itself at its end: the way back that isn't drawn.
-// Null when it ends somewhere else; next to nothing for a loop drawn all the way round.
-const stemOf = (line) => {
-  let left = LAST_STRETCH_M
-  let i = line.length - 1
-  while (i > 0 && left > 0) {
-    left -= distanceM(line[i], line[i - 1])
-    i -= 1
-  }
-  const at = i > 0 ? locateOnNetwork(line[line.length - 1], [line.slice(0, i + 1)]) : null
-  return at && at.distM <= MEETS_ITSELF_M ? [...line.slice(0, at.seg + 1), at.ll] : null
-}
-
-const lineKm = (line) => line.reduce((sum, ll, i) => (i ? sum + distanceM(line[i - 1], ll) : 0), 0) / 1000
 const ON_LINE_M = 5
 
 // How far it is to walk. `km` is the length as drawn, which positions along the route go by. A tur-retur is
@@ -508,6 +487,7 @@ export const previewVariant = async (route, alternativeIds) => {
 // a new route, filled in as one form of kind 'route', hasn't.
 export const ROUTE_TOOLS = [
   { kind: 'route-line', label: 'Ruta i kartet' },
+  { kind: 'route-ends', label: 'Start og slutt' },
   { kind: 'route-alternatives', label: 'Avstikkere og omveier' },
   { kind: 'route-variants', label: 'Varianter' },
   { kind: 'route', label: 'Navn og info' },
@@ -519,6 +499,8 @@ export const routeToolDraft = (tool, route, id = null) => {
   const routeId = route.id
   const { color } = DIFFICULTY[route.difficulty]
   if (tool === 'route-line') return { routeId, points: route.latLngs.map((ll) => [...ll]), color }
+  // Where to start instead, and whether to walk it the other way; the line is worked out by restartRoute
+  if (tool === 'route-ends') return { routeId, start: null, reversed: false }
   if (tool === 'route-alternative') {
     const alt = route.alternatives.find((a) => a.id === id)
     return alt
@@ -549,9 +531,12 @@ const changesOf = (draft, id) => JSON.stringify(draft, (key, value) => (NOT_CHAN
 // Whether leaving the tool would lose something
 export const routeEditDirty = ({ kind, id, draft }, route) => changesOf(draft, id) !== changesOf(routeToolDraft(kind, route, id), id)
 
-export const missingRouteEditFields = ({ kind, draft }) => {
+export const missingRouteEditFields = ({ kind, draft }, route) => {
   if (kind === 'route') return missingRouteFields(draft)
   if (kind === 'route-line') return draft.points.length < 2 ? ['rute i kartet (minst 2 punkter)'] : []
+  if (kind === 'route-ends') {
+    return stretchesInTheWay(route, restartRoute(route, draft).latLngs).map((alt) => `en start som passer med «${alternativeName(route, alt)}»`)
+  }
   if (kind === 'route-alternative') return missingAlternativeFields(draft)
   if (kind === 'route-variant') return missingVariantFields(draft)
   return []

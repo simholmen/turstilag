@@ -3830,3 +3830,12 @@ textarea.wl-input {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Where a route starts, in the route editor */
+.wl-route-ends-facts {
+  margin: 0;
+}
+
+.wl-route-arrow {
+  display: block;
+}

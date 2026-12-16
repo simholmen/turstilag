@@ -34,7 +34,7 @@ function StretchSwatch({ subtypes, detailed }) {
 // between the Arbeidslogg legend (circles, area counts) and the sign-symbol modes, where the listed
 // kinds follow the map's kind toggles. `hideKinds` leaves the kinds out where their toggles already
 // show each kind's symbol (the mobile filter menu).
-export function LegendRows({ usedTypes, layers, hasOwners = false, mode = 'arbeidslogg', hideKinds = false }) {
+export function LegendRows({ usedTypes, layers, hasOwners = false, mode = 'arbeidslogg', routeOpen = false, hideKinds = false }) {
   const worklog = mode === 'arbeidslogg'
   const shownKinds = hideKinds ? [] : worklog ? (layers.work ? Object.keys(TYPES) : []) : layers.kinds
   const types = shownKinds.filter((t) => t !== 'annet' || usedTypes.has('annet'))
@@ -43,6 +43,8 @@ export function LegendRows({ usedTypes, layers, hasOwners = false, mode = 'arbei
   const showTrails = Boolean(layers.trails)
   // Hva finnes tells the stiforbedring subtypes apart; Turruter only bru and the rest
   const detailedStretches = mode === 'finnes' && layers.kinds.includes('stiforbedring')
+  // Turruter draws those along the open route, or all of them when the kind is on
+  const simpleStretches = !detailedStretches && (routeOpen || layers.kinds.includes('stiforbedring'))
 
   return (
     <>
@@ -88,7 +90,7 @@ export function LegendRows({ usedTypes, layers, hasOwners = false, mode = 'arbei
               <span className="wl-legend-line" style={{ background: d.color }} />{d.label} rute
             </div>
           ))}
-          {!detailedStretches && (
+          {simpleStretches && (
             <>
               <div className="wl-legend-row wl-legend-area"><StretchSwatch subtypes={[]} />Stiforbedring</div>
               <div className="wl-legend-row"><StretchSwatch subtypes={['bru']} />Bru</div>

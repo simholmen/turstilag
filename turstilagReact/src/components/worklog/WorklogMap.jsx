@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { AttributionControl, MapContainer, TileLayer, useMap, useMapEvent } from 'react-leaflet'
 import pinIcon from 'lucide-static/icons/map-pin.svg?raw'
 import { TYPES, pointIcon } from '../../models/worklog'
+import { directionArrows, restartRoute } from '../../models/routeLine'
 import { DIFFICULTY, routeEnds, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
 import { OWNER_ICON, parcelLabel } from '../../models/owners'
 import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath, picksStretch, restyledPart } from '../../models/networks'
@@ -95,6 +96,7 @@ const vertexHtml = (i) => `<div class="wl-vertex-pin">${i + 1}</div>`
 const midpointHtml = () => '<div class="wl-midpoint-pin"></div>'
 
 const routeEndHtml = (label) => `<div class="wl-route-end">${label}</div>`
+const arrowHtml = (deg, color) => `<svg class="wl-route-arrow" width="26" height="26" viewBox="0 0 20 20" style="transform:rotate(${deg}deg)"><path d="M10 2.5 16.5 16 10 12.5 3.5 16z" fill="#fff" stroke="${color}" stroke-width="2.4" stroke-linejoin="round"/></svg>`
 
 const areaIcon = (html) => L.divIcon({ className: 'wl-divicon', html, iconSize: [0, 0] })
 const entryIcon = (html, size) => L.divIcon({ className: 'wl-divicon', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
@@ -394,6 +396,17 @@ function Markers({
               L.polyline(alt.latLngs, { color, weight: 22, opacity: 0, interactive: true }).on('click', () => onAlternativeClick?.(alt.id)).addTo(group)
             }
           })
+          if (subEdit.kind === 'route-ends') {
+            const { latLngs } = restartRoute(wholeRoute, subEdit.draft)
+            L.polyline(latLngs, { color: '#fff', weight: 11, interactive: false }).addTo(group)
+            L.polyline(latLngs, { color, weight: 6, interactive: false }).addTo(group)
+            directionArrows(latLngs).forEach(({ ll, deg }) => {
+              L.marker(ll, { icon: entryIcon(arrowHtml(deg, color), 26), zIndexOffset: 1000, interactive: false }).addTo(group)
+            })
+            routeEnds({ latLngs, shape: wholeRoute.shape }).forEach(({ ll, label }) => {
+              L.marker(ll, { icon: areaIcon(routeEndHtml(label)), zIndexOffset: 1200, interactive: false }).addTo(group)
+            })
+          }
           const preview = subEdit.kind === 'route-variant' && subEdit.draft.alternativeIds.length ? subEdit.draft.preview?.latLngs : null
           if (preview?.length >= 2) {
             const previewColor = DIFFICULTY[subEdit.draft.difficulty || wholeRoute.difficulty].color
@@ -461,9 +474,7 @@ function Markers({
     }
 
     if (!worklogMode) {
-      // Turruter always draws facilitated stretches, since they're part of reading the route lines
-      const stretches = entries.filter((e) => e.geomType === 'line'
-        && (shown.includes(e) || (mode === 'ruter' && !focused && e.type === 'stiforbedring')))
+      const stretches = shown.filter((e) => e.geomType === 'line')
       stretches.forEach((entry) => {
         if (edit?.kind === 'entry' && edit.id === entry.key) return
         addStretch(group, entry, { interactive, onClick: () => onEntryClick(entry.key), faded: Boolean(edit), detailed: mode !== 'ruter' })
