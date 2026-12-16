@@ -8,7 +8,7 @@ import mapIcon from 'lucide-static/icons/map.svg?raw'
 import split from 'lucide-static/icons/split.svg?raw'
 import ellipsis from 'lucide-static/icons/ellipsis.svg?raw'
 import {
-  BENCH, BRIDGE, CHAIN, DOG, FINE_GRAVEL, GATE, GRAVEL, PARKING, PICNIC_TABLE, PIPE, PLANKS, STAIRS, STAIR_STILE, STILE, STONES, WOOD_CHIPS,
+  BENCH, BRIDGE, CHAIN, CLEARING, DOG, FINE_GRAVEL, GATE, GRAVEL, PARKING, PICNIC_TABLE, PIPE, PLANKS, STAIRS, STAIR_STILE, STILE, STONES, WOOD_CHIPS,
 } from './symbols'
 
 // Drop the license comment so the markup can be inlined anywhere
@@ -51,6 +51,8 @@ export const SUBTYPES = {
     grus: { label: 'Grus', icon: GRAVEL, about: '' },
     treflis: { label: 'Treflis', icon: WOOD_CHIPS, about: '' },
     steinstov: { label: 'Steinstøv', icon: FINE_GRAVEL, about: 'Fint steinstøv som gir et fast og jevnt underlag.' },
+    // Work done rather than something built
+    kvisting: { label: 'Kvisting', icon: CLEARING, about: 'Greiner og kratt er ryddet bort, så stien er lettere å gå.' },
   },
   // No design copy yet
   benk: {

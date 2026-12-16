@@ -7,6 +7,7 @@ const {
   rowToRoute, stretchStyle, toLatLngLine, variantForAlternative, placeAlternative, variantsUsing, missingVariantFields, missingAlternativeFields,
   alternativeName, missingRouteEditFields, placeAlong, routeEnds, startParking, walkKm, routeEditDirty, routeToolDraft, variantsOnlyUsing,
 } = await import('./routes')
+const { SUBTYPES } = await import('./worklog')
 
 describe('line geometry', () => {
   it('writes [lng, lat] and keeps the line open', () => {
@@ -87,6 +88,7 @@ describe('stretch styles', () => {
     expect(stretchStyle('stiforbedring', ['bru'], false)).toBe(STRETCH_STYLES.bru)
     expect(stretchStyle('stiforbedring', ['grus'], false)).toBe(STRETCH_STYLES.klopp)
     expect(stretchStyle('stiforbedring', ['grus'], true)).toBe(STRETCH_STYLES.grus)
+    Object.keys(SUBTYPES.stiforbedring).forEach((key) => expect(STRETCH_STYLES[key]).toBeDefined())
     expect(stretchStyle('stiforbedring', [], true)).toBe(STRETCH_STYLES.klopp)
     expect(stretchStyle('annet', [], true).at(-1).color).toBe('#5b6259')
   })

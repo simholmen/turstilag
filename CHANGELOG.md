@@ -52,6 +52,8 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   ([#30](https://github.com/simholmen/turstilag/issues/30))
 - Hva finnes: naturstein vises som store grå steiner og treflis som korte brune streker
   ([#31](https://github.com/simholmen/turstilag/issues/31))
+- Hva finnes: ny type stiforbedring, «Kvisting», for strekninger der greiner og kratt er ryddet bort
+  ([#32](https://github.com/simholmen/turstilag/issues/32))
 - Innholdet i panelet til venstre flytter seg ikke lenger sidelengs når rullefeltet kommer og går
 
 **For admin**
@@ -84,6 +86,7 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 | Migrering | Hva den gjør | Kan angres? |
 | --- | --- | --- |
 | `20261215120000_stinettverk_beitefarger.sql` | Tillater lilla og grå. Gjør alle røde stier blå og alle mørkeblå lilla. | Nei, det lagres ikke hvilke stier som var røde |
+| `20261216120000_kvisting_undertype.sql` | Tillater undertypen «Kvisting» på stiforbedringer. Endrer ingen data. | Ja, men punkter som har fått «Kvisting», må først få en annen undertype |
 
 **Rekkefølge** (kommandoene kjøres i `turstilagReact`):
 
@@ -95,6 +98,7 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - [ ] Kjør migreringene: `npm run db:push`
 - [ ] Slå sammen `develop` til `main` rett etterpå. Til den nye siden er ute, vises de lilla stiene som røde.
 - [ ] Sjekk på nettsiden at Edlandsfjellet har blå og lilla stier, og at tegnforklaringen har fire farger.
+- [ ] Bytt undertype på «Stirydding i Hålandsskogen» fra Grus til Kvisting i admin.
 
 ## Ute nå
 

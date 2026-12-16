@@ -53,6 +53,8 @@ export const STRETCH_STYLES = {
   ],
   // Smooth pale grey
   steinstov: [{ color: '#8c8a85', weight: 9 }, { color: '#dcd9d2', weight: 6 }],
+  // An open path between cut-back green
+  kvisting: [{ color: '#fff', weight: 13 }, { color: '#2f7d3b', weight: 11, dashArray: '4 1.5' }, { color: '#f4f1dc', weight: 4 }],
 }
 
 // `detailed` picks the per-subtype look. A line of another kind (annet) is drawn in its kind colour.
