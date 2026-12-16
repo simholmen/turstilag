@@ -724,6 +724,11 @@ textarea {
   letter-spacing: -0.01em;
 }
 
+.wl-hero-caption h1.long {
+  font-size: 24px;
+  line-height: 1.05;
+}
+
 .wl-hero-edit {
   position: absolute;
   top: 10px;
@@ -2744,6 +2749,166 @@ textarea.wl-input {
   border-radius: 999px;
   background: rgba(12, 18, 14, 0.65);
   color: #fff;
+}
+
+.wl-gallery-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: zoom-in;
+}
+
+.wl-gallery-open img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.wl-gallery-open:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: -3px;
+}
+
+/* The title lies over the picture, which is clicked through it */
+.wl-gallery .wl-hero-caption,
+.wl-gallery .wl-hero > .wl-gallery-counter {
+  pointer-events: none;
+}
+
+/* The picture on its own, over the whole page */
+.wl-viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-family: var(--sans);
+  overflow: hidden;
+}
+
+.wl-viewer::backdrop {
+  background: rgba(12, 18, 14, 0.98);
+}
+
+.wl-viewer-stage {
+  position: absolute;
+  inset: 60px 68px 56px;
+  display: grid;
+  place-items: center;
+}
+
+.wl-viewer-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 4px;
+}
+
+.wl-viewer-title {
+  position: absolute;
+  inset: auto 16px 18px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.wl-viewer .wl-gallery-counter {
+  top: 20px;
+  left: 16px;
+  font-size: 13px;
+}
+
+.wl-viewer .wl-gallery-arrow {
+  top: 50%;
+  width: 44px;
+  height: 44px;
+}
+
+.wl-viewer-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.wl-viewer-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* On a phone the picture gets the full width, with the arrows on top of it */
+@media (max-width: 819px) {
+  .wl-viewer-stage {
+    inset: 60px 0 64px;
+  }
+
+  .wl-viewer-stage img {
+    border-radius: 0;
+  }
+}
+
+.wl-gallery-arrow {
+  position: absolute;
+  /* A little above the middle, between the edit button and the title */
+  top: 36%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.wl-gallery-arrow:hover {
+  background: #fff;
+}
+
+.wl-gallery-arrow:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.wl-gallery-arrow.prev {
+  left: 10px;
+}
+
+.wl-gallery-arrow.next {
+  right: 10px;
+}
+
+@media (max-width: 819px) {
+  .wl-gallery .wl-hero-caption h1 {
+    font-size: 28px;
+  }
+
+  .wl-gallery .wl-hero-caption h1.long {
+    font-size: 20px;
+  }
 }
 
 .wl-gallery-thumbs {

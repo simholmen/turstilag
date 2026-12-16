@@ -54,6 +54,10 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   ([#31](https://github.com/simholmen/turstilag/issues/31))
 - Hva finnes: ny type stiforbedring, «Kvisting», for strekninger der greiner og kratt er ryddet bort
   ([#32](https://github.com/simholmen/turstilag/issues/32))
+- Hva finnes: piler i det store bildet, så du kan bla når et punkt har flere bilder. Lange
+  titler er mindre, så de ikke dekker bildet
+- Hva finnes: trykk på bildet for å se hele bildet stort. På mobil kan du sveipe til neste bilde
+  ([#36](https://github.com/simholmen/turstilag/issues/36))
 - Innholdet i panelet til venstre flytter seg ikke lenger sidelengs når rullefeltet kommer og går
 
 **For admin**
@@ -78,6 +82,7 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 
 - Nye funksjoner samles på `develop` og slippes samlet, se `CLAUDE.md`
 - `npm run local:data` virker på Mac
+- Lokalt vises tegnede testbilder i stedet for bildene som bare ligger i produksjon
 
 ### Sjekkliste for produksjon
 
