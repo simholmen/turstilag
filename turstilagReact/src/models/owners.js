@@ -112,7 +112,7 @@ export const loadOwnersAndParcels = async () => {
 
   return {
     owners: (ownerRows || []).map((row) => rowToOwner(row, hubIdsByOwner[String(row.id)] || [])),
-    parcels: (parcelRows || []).map(rowToParcel),
+    parcels: (parcelRows || []).map(rowToParcel).sort((a, b) => a.teig - b.teig),
   }
 }
 
@@ -218,4 +218,46 @@ export const missingParcelFields = (draft) => {
   if (!draft.ownerId) missing.push('eiendom')
   if (!draft.points || draft.points.length < 3) missing.push('teiggrense (minst 3 punkter)')
   return missing
+}
+
+// ── The eiendom editor in admin ─────────────────────────────────────────────────────────────────────
+
+// Its tools, in order. 'parcel' is one teig, opened from the list in 'owner-parcels' or the map. A new
+// eiendom is filled in as one form of kind 'owner' without an id.
+export const OWNER_TOOLS = [
+  { kind: 'owner-parcels', label: 'Teiger' },
+  { kind: 'owner-contacts', label: 'Kontaktpersoner' },
+  { kind: 'owner', label: 'Navn og info' },
+]
+export const OWNER_LISTS = { parcel: 'owner-parcels' }
+
+// What a tool starts from. `owner` has its parcels; `id` is the teig opened, null for a new one. A teig can
+// be moved to another eiendom (`ownerId`), so the one whose editor is open is in `inOwnerId`.
+export const ownerToolDraft = (tool, owner, id = null) => {
+  if (tool === 'parcel') {
+    const parcel = owner.parcels.find((p) => p.id === id)
+    const base = { ownerId: owner.id, inOwnerId: owner.id, color: owner.color }
+    return parcel
+      ? { ...base, teig: parcel.teig, name: parcel.name, points: (parcel.latLngRings[0]?.[0] || []).slice(0, -1) }
+      : { ...base, teig: Math.max(0, ...owner.parcels.map((p) => p.teig)) + 1, name: '', points: [] }
+  }
+  if (tool === 'owner-parcels') return {}
+  return {
+    name: owner.name, hubIds: [...owner.hubIds], color: owner.color, note: owner.note, dyr: owner.dyr,
+    contacts: owner.contacts.length ? owner.contacts.map((c) => ({ ...c })) : [emptyContact()],
+  }
+}
+
+// A contact person with nothing filled in isn't a change, nor is the order turområder were ticked in
+const ownerChanges = (draft) => JSON.stringify({
+  ...draft,
+  ...(draft.contacts && { contacts: cleanContacts(draft.contacts), hubIds: [...draft.hubIds].sort() }),
+  ...(draft.teig != null && { teig: String(draft.teig) }),
+})
+
+export const ownerEditDirty = ({ kind, id, draft }, owner) => ownerChanges(draft) !== ownerChanges(ownerToolDraft(kind, owner, id))
+
+export const missingOwnerEditFields = ({ kind, draft }) => {
+  if (kind === 'owner-parcels') return []
+  return kind === 'parcel' ? missingParcelFields(draft) : missingOwnerFields(draft)
 }

@@ -826,30 +826,14 @@ textarea {
 .wl-parcel-row {
   display: flex;
   align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 5px 6px;
   border-bottom: 1px solid var(--line-soft);
 }
 
-.wl-parcel-main {
+.wl-parcel-row > .wl-list-row-main {
   flex: 1;
-  display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 6px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.wl-parcel-main:hover:not(:disabled) {
-  background: var(--hover);
-}
-
-.wl-parcel-main:disabled {
-  cursor: default;
 }
 
 .wl-entry-list {
@@ -1041,6 +1025,44 @@ textarea {
   white-space: nowrap;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
   cursor: pointer;
+}
+
+.wl-cluster-pin {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: #fff;
+  font: 700 13px var(--sans);
+  box-shadow: 0 0 0 2px #fff, 0 2px 5px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+/* The tap area is the whole box, the dot only its middle */
+.wl-dot-pin {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.wl-dot-pin > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* The browser's focus ring on a clicked line or area is a box around all of it. Markers, which can be
+   reached with the keyboard, keep theirs. */
+.wl-map path.leaflet-interactive:focus {
+  outline: none;
+}
+
+.leaflet-tooltip.wl-owner-tip {
+  font: 600 12px var(--sans);
+  color: var(--ink);
 }
 
 .wl-owner-swatch {
@@ -3306,23 +3328,6 @@ textarea.wl-input {
 }
 
 /* === Grunneiere list === */
-
-.wl-owner-row {
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-}
-
-.wl-owner-row .wl-mono {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wl-owner-area-select {
-  width: auto;
-  min-height: var(--chip-h);
-  padding-top: 0;
-  padding-bottom: 0;
-}
 
 /* === OwnerDetail hero (Grunneier) === */
 

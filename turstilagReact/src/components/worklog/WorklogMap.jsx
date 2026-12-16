@@ -4,9 +4,10 @@ import { AttributionControl, MapContainer, TileLayer, useMap, useMapEvent } from
 import pinIcon from 'lucide-static/icons/map-pin.svg?raw'
 import { TYPES } from '../../models/worklog'
 import { DIFFICULTY, routeEnds, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
-import { OWNER_ICON } from '../../models/owners'
+import { OWNER_ICON, parcelLabel } from '../../models/owners'
 import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath, picksStretch, restyledPart } from '../../models/networks'
 import { snapLineToStretches } from '../../models/geometry'
+import { clusterPoints, placeLabels } from '../../models/declutter'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useFullscreen } from '../../hooks/useFullscreen'
 import { UserLocationMarker } from '../UserLocation'
@@ -72,6 +73,24 @@ const ownerLabelHtml = (name, color, hi, faded, parcelName) => `
       : escapeHtml(name)}
   </div>`
 
+// Points too close together to tell apart: how many, in the kind's colour when they are all the same
+const clusterHtml = (entries, size) => {
+  const type = entries.every((e) => e.type === entries[0].type) ? TYPES[entries[0].type] : null
+  return `<div class="wl-cluster-pin" style="width:${size}px;height:${size}px;${type ? `background:${type.color}` : ''}">${entries.length}</div>`
+}
+
+// The other points while one is open: small, but still there to tap
+const dotHtml = (type) => `<div class="wl-dot-pin"><span style="background:${(TYPES[type] || TYPES.annet).color}"></span></div>`
+
+const CLUSTER_RADIUS = 38
+// From this zoom every point is drawn by itself; opening a point zooms to it
+const CLUSTER_UNTIL_ZOOM = 16
+const DOT_HIT_SIZE = 24
+
+// The size of an eiendom label, close enough to tell whether there is room for it
+const LABEL_HEIGHT = 26
+const labelWidth = (name, parcelName) => 36 + 6.2 * (name.length + (parcelName ? parcelName.length + 1 : 0))
+
 const vertexHtml = (i) => `<div class="wl-vertex-pin">${i + 1}</div>`
 const midpointHtml = () => '<div class="wl-midpoint-pin"></div>'
 
@@ -108,18 +127,26 @@ const addGeometry = (group, entry, options) => {
 
 function Markers({
   mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing,
-  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert,
+  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape,
 }) {
   const map = useMap()
   const groupRef = useRef(null)
   // The stinettverk lines drawn, each with what it needs to be restyled when the zoom changes
   const styledLinesRef = useRef([])
+  // What depends on how much room there is, drawn again when the zoom changes
+  const zoomedGroupRef = useRef(null)
+  const drawZoomedRef = useRef(null)
 
   useEffect(() => {
     const group = L.layerGroup().addTo(map)
+    const zoomedGroup = L.layerGroup().addTo(map)
     groupRef.current = group
-    return () => group.remove()
+    zoomedGroupRef.current = zoomedGroup
+    return () => {
+      group.remove()
+      zoomedGroup.remove()
+    }
   }, [map])
 
   useMapEvent('click', (event) => {
@@ -130,6 +157,7 @@ function Markers({
   useMapEvent('zoomend', () => {
     const scale = lineScale(map.getZoom())
     styledLinesRef.current.forEach(({ polyline, style }) => polyline.setStyle(style(scale)))
+    drawZoomedRef.current?.()
   })
 
   useEffect(() => {
@@ -171,29 +199,49 @@ function Markers({
     const focusEntry = focusing && !ownerId ? entries.find((e) => e.key === entryId) : null
     const focused = Boolean(focusOwnerId || focusEntry)
 
-    if (focused ? focusOwnerId : layers.owners) {
+    // In Hva finnes and Eiendommer, where everything can be on at once, names and points give way to each other
+    const calm = mode === 'finnes' || mode === 'grunneiere'
+    const ownerLabels = []
+    // The eiendom open in its editor is drawn whatever the layers say, each teig with its own name
+    const editedOwnerId = edit?.kind === 'parcel' ? edit.draft.inOwnerId : edit?.kind?.startsWith('owner') ? edit.id : null
+
+    if (focused ? focusOwnerId : layers.owners || editedOwnerId) {
       const editingParcelId = edit?.kind === 'parcel' ? edit.id : null
       parcels.forEach((parcel) => {
         if (parcel.id === editingParcelId) return
         if (focusOwnerId && parcel.ownerId !== focusOwnerId) return
-        const owner = owners.find((o) => o.id === parcel.ownerId)
-        if (!owner || !parcel.latLngRings.length) return
-        const hi = ownerId === owner.id
-        const faded = (ownerId && !hi) || Boolean(edit)
+        const edited = parcel.ownerId === editedOwnerId
+        if (editedOwnerId && !edited && !layers.owners) return
+        const saved = owners.find((o) => o.id === parcel.ownerId)
+        if (!saved || !parcel.latLngRings.length) return
+        // A new colour shows while it is being picked
+        const owner = edited && edit.draft.color ? { ...saved, color: edit.draft.color } : saved
+        const hi = edited || (!edit && ownerId === owner.id)
+        const faded = !hi && Boolean(ownerId || edit)
+        // In Eiendommer the others are only dimmed a little beside the chosen one
+        const dimmed = faded && !edit && mode === 'grunneiere'
+        const label = edited ? [parcelLabel(parcel), ''] : [owner.name, parcel.name]
+        const opens = edited && edit.kind === 'owner-parcels'
+        const clickable = interactive || opens
+        const onClick = () => (opens ? onParcelClick?.(parcel.id) : onOwnerClick(owner.id))
         const poly = L.polygon(parcel.latLngRings, {
           color: owner.color,
           weight: hi ? 3 : 2,
-          opacity: faded ? 0.55 : 0.95,
+          opacity: dimmed ? 0.75 : faded ? 0.55 : 0.95,
           fillColor: owner.color,
-          fillOpacity: hi ? 0.3 : faded ? 0.08 : 0.18,
-          interactive,
+          fillOpacity: hi ? 0.3 : dimmed ? 0.12 : faded ? 0.08 : 0.18,
+          interactive: clickable,
         })
-        if (interactive) poly.on('click', () => onOwnerClick(owner.id))
+        if (clickable) poly.on('click', onClick)
         poly.addTo(group)
 
-        if (parcel.center) {
-          const marker = L.marker(parcel.center, { icon: areaIcon(ownerLabelHtml(owner.name, owner.color, hi, faded, parcel.name)), zIndexOffset: hi ? 1500 : 800, interactive })
-          if (interactive) marker.on('click', () => onOwnerClick(owner.id))
+        if (calm) {
+          if (parcel.center && (hi || !(ownerId || editedOwnerId))) ownerLabels.push({ parcel, owner, label, edited, hi, faded, clickable, onClick, bounds: poly.getBounds() })
+          // For the teiger there is no room to name
+          if (interactive) poly.bindTooltip(escapeHtml(parcel.name || owner.name), { sticky: true, className: 'wl-owner-tip' })
+        } else if (parcel.center) {
+          const marker = L.marker(parcel.center, { icon: areaIcon(ownerLabelHtml(label[0], owner.color, hi, faded, label[1])), zIndexOffset: hi ? 1500 : 800, interactive: clickable })
+          if (clickable) marker.on('click', onClick)
           marker.addTo(group)
         }
       })
@@ -419,15 +467,68 @@ function Markers({
         addStretch(group, entry, { interactive, onClick: () => onEntryClick(entry.key), faded: Boolean(edit), detailed: mode !== 'ruter' })
       })
 
-      shown.forEach((entry) => {
-        if (edit?.kind === 'entry' && edit.id === entry.key) return
+      const addPoint = (entry, target) => {
         const selected = entryId === entry.key
         const size = selected ? 36 : 28
         const marker = L.marker(entry.ll, { icon: entryIcon(squareHtml(entry.type, size, selected, Boolean(edit)), size), zIndexOffset: selected ? 2000 : 500, interactive })
         if (interactive) marker.on('click', () => onEntryClick(entry.key))
-        marker.addTo(group)
-      })
+        marker.addTo(target)
+      }
+      const points = shown.filter((e) => !(edit?.kind === 'entry' && edit.id === e.key))
+      if (!calm) points.forEach((entry) => addPoint(entry, group))
+
+      drawZoomedRef.current = calm ? () => {
+        const target = zoomedGroupRef.current
+        target.clearLayers()
+        const zoom = map.getZoom()
+        const at = (ll) => map.project(ll, zoom)
+        const obstacles = []
+        const draw = (entry) => {
+          addPoint(entry, target)
+          obstacles.push({ ...at(entry.ll), width: 28, height: 28 })
+        }
+
+        const open = !edit && points.find((e) => e.key === entryId)
+        if (open) {
+          points.filter((e) => e !== open).forEach((entry) => {
+            L.marker(entry.ll, { icon: entryIcon(dotHtml(entry.type), DOT_HIT_SIZE), zIndexOffset: 300 })
+              .on('click', () => onEntryClick(entry.key)).addTo(target)
+          })
+          draw(open)
+        } else if (edit || zoom >= CLUSTER_UNTIL_ZOOM) {
+          points.forEach(draw)
+        } else {
+          clusterPoints(points.map((e) => ({ ...at(e.ll), item: e })), CLUSTER_RADIUS).forEach((c) => {
+            if (c.items.length === 1) {
+              draw(c.items[0])
+              return
+            }
+            const size = c.items.length < 10 ? 30 : 36
+            obstacles.push({ x: c.x, y: c.y, width: size, height: size })
+            const bounds = L.latLngBounds(c.items.map((e) => e.ll))
+            L.marker(map.unproject([c.x, c.y], zoom), { icon: entryIcon(clusterHtml(c.items, size), size), title: `${c.items.length} punkter`, zIndexOffset: 600 })
+              // Always at least one step in, so a tap never does nothing
+              .on('click', () => map.setView(bounds.getCenter(), Math.max(map.getZoom() + 1, Math.min(CLUSTER_UNTIL_ZOOM, map.getBoundsZoom(bounds, false, L.point(60, 60))))))
+              .addTo(target)
+          })
+        }
+
+        // An open point says which eiendom it is on, so the map needn't name them
+        const labels = (open ? [] : ownerLabels).map(({ bounds, ...it }) => ({
+          ...it, ...at(it.parcel.center), group: it.edited ? it.parcel.id : it.owner.id, always: it.hi, height: LABEL_HEIGHT,
+          width: labelWidth(...it.label), room: at(bounds.getNorthEast()).x - at(bounds.getSouthWest()).x,
+        })).sort((a, b) => b.parcel.daa - a.parcel.daa)
+        placeLabels(labels, obstacles).forEach(({ parcel, owner, label, hi, faded, clickable, onClick }) => {
+          const marker = L.marker(parcel.center, { icon: areaIcon(ownerLabelHtml(label[0], owner.color, hi, faded, label[1])), zIndexOffset: hi ? 1500 : 400, interactive: clickable })
+          if (clickable) marker.on('click', onClick)
+          marker.addTo(target)
+        })
+      } : null
+    } else {
+      drawZoomedRef.current = null
     }
+    zoomedGroupRef.current.clearLayers()
+    drawZoomedRef.current?.()
 
     if (worklogMode && layers.work) {
       areas.forEach((area) => {
@@ -510,7 +611,7 @@ function Markers({
         }
       }
     }
-  }, [mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, map])
+  }, [mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, map])
 
   return null
 }
@@ -548,11 +649,13 @@ function Viewport({ view, isMobile }) {
 export default function WorklogMap({
   mode = 'arbeidslogg', areas, entries, parcels = [], owners = [], routes = [], networks = [], layers = { kinds: [], work: true, owners: true, routes: false },
   areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, version, isMobile, geo,
-  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert,
+  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, children,
 }) {
   const view = useMemo(() => {
     if (edit) {
+      // An eiendom's teiger, or the one opened
+      if (edit.initialFit?.length) return { key: `edit:${edit.kind}:${edit.id}:${edit.startedAt}`, fit: edit.initialFit }
       if (drawGeom) {
         // Move the map once, before any vertices are placed, to get the admin looking at
         // roughly the right spot — then leave it alone. Re-fitting on every click would fight
@@ -645,6 +748,7 @@ export default function WorklogMap({
           onAlternativeClick={onAlternativeClick}
           onNetworkClick={onNetworkClick}
           onPartClick={onPartClick}
+          onParcelClick={onParcelClick}
           onNetworkVertexMove={onNetworkVertexMove}
           onNetworkVertexInsert={onNetworkVertexInsert}
           onCloseShape={onCloseShape}

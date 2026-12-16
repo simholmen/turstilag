@@ -1,4 +1,4 @@
-// The tool buttons at the top of the stinettverk and turrute editors. `tools` are { kind, label }, `icons`
+// The tool buttons at the top of the stinettverk, turrute and eiendom editors. `tools` are { kind, label }, `icons`
 // svg markup by kind.
 export default function EditorTools({ tools, icons, active, disabled, onPick }) {
   return (
