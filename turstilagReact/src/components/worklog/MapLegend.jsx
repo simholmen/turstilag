@@ -9,15 +9,19 @@ import TypeDot from './TypeDot'
 
 // A short piece of line drawn with the same style stack as on the map
 function StretchSwatch({ subtypes, detailed }) {
+  const styles = stretchStyle('stiforbedring', subtypes, detailed)
+  // A row of dots starts inside the swatch, so the first isn't cut in half
+  const start = styles.every((s) => s.lineCap === 'round') ? 7 : 0
   return (
-    <svg className="wl-legend-swatch" width="28" height="12" viewBox="0 0 28 12" aria-hidden="true">
-      {stretchStyle('stiforbedring', subtypes, detailed).map((s, i) => (
+    <svg className="wl-legend-swatch" width="28" height="14" viewBox="0 0 28 14" aria-hidden="true">
+      {styles.map((s, i) => (
         <line
           key={i}
-          x1="0" y1="6" x2="28" y2="6"
+          x1={start} y1="7" x2="28" y2="7"
           stroke={s.color}
           strokeWidth={s.weight}
           strokeDasharray={s.dashArray}
+          strokeDashoffset={s.dashOffset}
           strokeLinecap={s.lineCap || 'butt'}
         />
       ))}

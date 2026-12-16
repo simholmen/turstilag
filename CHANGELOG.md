@@ -50,6 +50,8 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - Kartet: nye og tydeligere symboler for parkering, benk, krysningspunkt og stiforbedring. Undertypene har fått egne
   symboler, for eksempel kjetting, bru, trapp, klopp, turstiport og bordbenk
   ([#30](https://github.com/simholmen/turstilag/issues/30))
+- Hva finnes: naturstein vises som store grå steiner og treflis som korte brune streker
+  ([#31](https://github.com/simholmen/turstilag/issues/31))
 - Innholdet i panelet til venstre flytter seg ikke lenger sidelengs når rullefeltet kommer og går
 
 **For admin**
