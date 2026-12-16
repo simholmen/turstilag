@@ -86,6 +86,8 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 
 - Nye funksjoner samles på `develop` og slippes samlet, se `CLAUDE.md`
 - `npm run local:data` virker på Mac
+- Besøksstatistikk med PostHog, uten informasjonskapsler. Av til noen legger inn nøkkelen, se sjekklisten
+  ([#46](https://github.com/simholmen/turstilag/issues/46))
 - Lokalt vises tegnede testbilder i stedet for bildene som bare ligger i produksjon
 
 ### Sjekkliste for produksjon
@@ -108,6 +110,14 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - [ ] Slå sammen `develop` til `main` rett etterpå. Til den nye siden er ute, vises de lilla stiene som røde.
 - [ ] Sjekk på nettsiden at Edlandsfjellet har blå og lilla stier, og at tegnforklaringen har fire farger.
 - [ ] Bytt undertype på «Stirydding i Hålandsskogen» fra Grus til Kvisting i admin.
+
+**Besøksstatistikk** (valgfritt, kan slås på når som helst etter utgivelsen). Uten nøkkelen lastes og sendes ingenting.
+
+- [ ] Avklar om statistikken krever samtykke: ekomloven § 3-15 og veiledningen fra Nkom og Datatilsynet.
+- [ ] Opprett et PostHog-prosjekt med lagring i **EU**.
+- [ ] Slå på «Cookieless server hash mode» under Project settings > Web analytics. Uten den kastes alle tallene.
+- [ ] Legg prosjektnøkkelen i Vercel som `VITE_POSTHOG_KEY`, bare for **Production**, og bygg siden på nytt.
+- [ ] Sjekk at besøk dukker opp i PostHog, og at teksten «Vi teller besøk» står nederst i listene.
 
 ## Ute nå
 
