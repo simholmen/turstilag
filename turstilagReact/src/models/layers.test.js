@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
-const { ALL_KINDS, toggleKindIn } = await import('./layers')
+const { ALL_KINDS, DEFAULT_LAYERS, toggleKindIn } = await import('./layers')
+
+describe('DEFAULT_LAYERS', () => {
+  it('opens Hva finnes with every point and no eiendommer', () => {
+    expect(DEFAULT_LAYERS.finnes).toMatchObject({ kinds: ALL_KINDS, owners: false })
+    expect(DEFAULT_LAYERS.grunneiere.owners).toBe(true)
+  })
+})
 
 describe('toggleKindIn', () => {
   it('removes a shown kind and re-adds it in design order', () => {

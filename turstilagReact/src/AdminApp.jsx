@@ -27,7 +27,8 @@ import {
 } from './models/networks'
 import { ALL_KINDS, DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
 import {
-  OWNER_COLORS, buildOwnerViews, emptyContact, deleteOwner, deleteParcel, missingOwnerFields, missingParcelFields, ownersForArea, saveOwner, saveParcel,
+  OWNER_COLORS, OWNER_LISTS, OWNER_TOOLS, buildOwnerViews, emptyContact, deleteOwner, deleteParcel, missingOwnerEditFields, ownerEditDirty, ownerToolDraft,
+  ownersForArea, saveOwner, saveParcel,
 } from './models/owners'
 import SiteHeader from './components/worklog/SiteHeader'
 import WorklogMap from './components/worklog/WorklogMap'
@@ -47,7 +48,9 @@ import AlongStepper from './components/routes/AlongStepper'
 import { RouteEditorFooter, RouteEditorForm } from './components/routes/RouteEditor'
 import * as routeTexts from './components/routes/saveLabels'
 import { EditFooter, EditForm } from './components/worklog/EditPanel'
-import { OwnerEditFooter, OwnerEditForm } from './components/worklog/EditOwnerPanel'
+import { NewOwnerFooter, NewOwnerForm } from './components/worklog/EditOwnerPanel'
+import { OwnerEditorFooter, OwnerEditorForm } from './components/worklog/OwnerEditor'
+import * as ownerTexts from './components/worklog/ownerSaveLabels'
 import { RouteEditFooter, RouteEditForm } from './components/worklog/RouteEditPanel'
 import NetworkList from './components/networks/NetworkList'
 import NetworkDetail from './components/networks/NetworkDetail'
@@ -106,7 +109,8 @@ const nearestArea = (areas, [lat, lng]) => {
   return best
 }
 
-const isOwnerEdit = (edit) => edit?.kind === 'owner' || edit?.kind === 'parcel'
+// 'owner' without an id (a new eiendom, one form), or a tool of the eiendom editor (OWNER_TOOLS)
+const isOwnerEdit = (edit) => Boolean(edit?.kind?.startsWith('owner')) || edit?.kind === 'parcel'
 // 'route' without a routeId in its draft (a new route, one form), or a tool of the route editor (ROUTE_TOOLS)
 const isRouteEdit = (edit) => Boolean(edit?.kind?.startsWith('route'))
 // Draws the route's line or a stretch: a new route, its line, or an alternative stretch
@@ -125,6 +129,12 @@ const accumulatesPoints = (edit) => edit?.kind === 'parcel' || drawsRoute(edit) 
 // 'poly' for closed shapes, 'line' for open ones — drives vertex minimums and the map preview
 const drawnGeomType = (edit) => (edit.kind === 'parcel' ? 'poly'
   : drawsRoute(edit) || drawsPath(edit) ? 'line' : entryGeomType(edit.draft))
+
+// An eiendom with its teiger, from freshly loaded data
+const ownerWithParcels = (data, id) => {
+  const found = data?.owners.find((o) => o.id === id)
+  return found && { ...found, parcels: data.parcels.filter((p) => p.ownerId === id) }
+}
 
 const toDraftPoints = (entry) => (entry.geomType === 'poly' ? entry.latLngs.slice(0, -1) : entry.geomType === 'line' ? entry.latLngs : [])
 
@@ -150,6 +160,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const [difficulty, setDifficulty] = useState(null)
   const [routeQuery, setRouteQuery] = useState('')
   const [networkQuery, setNetworkQuery] = useState('')
+  const [ownerQuery, setOwnerQuery] = useState('')
 
   const [edit, setEdit] = useState(null)
   const [placing, setPlacing] = useState(false)
@@ -190,10 +201,14 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const network = mode === 'stinettverk' ? networks.find((n) => n.id === nav.network) : null
   const shownRoutes = difficulty ? routes.filter((r) => routeHasDifficulty(r, difficulty)) : routes
 
-  // The network or route open in its editor, and whether the open tool has something unsaved
+  // The network, route or eiendom open in its editor, and whether the open tool has something unsaved
   const editedNetwork = isNetworkEdit(edit) && edit.id ? networks.find((n) => n.id === edit.id) : null
   const editedRoute = isRouteEdit(edit) && edit.draft.routeId ? routes.find((r) => r.id === edit.draft.routeId) : null
-  const unsavedEdit = editedNetwork ? networkEditDirty(edit, editedNetwork) : editedRoute ? routeEditDirty(edit, editedRoute) : false
+  const editedOwnerId = edit?.kind === 'parcel' ? edit.draft.inOwnerId : isOwnerEdit(edit) ? edit.id : null
+  const editedOwner = editedOwnerId ? ownerViews.find((o) => o.id === editedOwnerId) : null
+  const unsavedEdit = editedNetwork ? networkEditDirty(edit, editedNetwork)
+    : editedRoute ? routeEditDirty(edit, editedRoute)
+      : editedOwner ? ownerEditDirty(edit, editedOwner) : false
 
   // Closing the tab or following a link away: the browser asks in its own words
   useEffect(() => {
@@ -298,7 +313,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   // and is explicit for parcels (multi-point) since an existing polygon shouldn't reopen drawing.
   const startEdit = (kind, id, draft, options = {}) => {
     const fly = options.initialLL ?? draft.ll ?? null
-    setEdit({ kind, id, draft, initialLL: fly, startedAt: Date.now() })
+    setEdit({ kind, id, draft, initialLL: fly, initialFit: options.initialFit, startedAt: Date.now() })
     setPlacing(options.placing ?? ((kind === 'area' || kind === 'entry') && !draft.ll))
     setTried(false)
     setConfirmDelete(false)
@@ -351,21 +366,16 @@ export default function AdminApp({ userEmail, onSignOut }) {
     })
   }
 
-  const editOwner = () => startEdit('owner', owner.id, {
-    name: owner.name, hubIds: [...owner.hubIds], color: owner.color,
-    contacts: owner.contacts.length ? owner.contacts.map((c) => ({ ...c })) : [emptyContact()], note: owner.note, dyr: owner.dyr,
-  })
-
-  const newParcel = (forOwnerId) => {
-    const forOwner = ownerViews.find((o) => o.id === forOwnerId)
-    startEdit('parcel', null, {
-      ownerId: forOwnerId, teig: (forOwner?.parcels.length || 0) + 1, name: '', points: [],
-    }, { placing: true, initialLL: forOwner?.parcels[0]?.center || null })
+  // Opens one of the eiendom editor's tools, or the teig `id` (null for a new one). The map shows all its
+  // teiger, or the one opened.
+  const openOwnerTool = (o, tool, id = null) => {
+    const draft = ownerToolDraft(tool, o, id)
+    startEdit(tool, OWNER_LISTS[tool] ? id : o.id, draft, {
+      placing: tool === 'parcel' && !id,
+      initialLL: tool === 'parcel' && !id ? o.parcels[0]?.center : null,
+      initialFit: tool === 'parcel' ? draft.points : tool === 'owner-parcels' ? o.parcels.flatMap((p) => p.latLngRings.flat(2)) : null,
+    })
   }
-
-  const editParcel = (parcel) => startEdit('parcel', parcel.id, {
-    ownerId: parcel.ownerId, teig: parcel.teig, name: parcel.name, points: (parcel.latLngRings[0]?.[0] || []).slice(0, -1),
-  }, { placing: false })
 
   const newRoute = () => {
     startEdit('route', null, {
@@ -398,11 +408,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
     startEdit(tool, n.id, draft, { placing: tool === 'network-path' || picksStretch({ kind: tool, draft }) })
   }
 
-  // `target` is the network or route. `to` is { tool, whole, part } or { tool, id }, { mode } for another of
+  // `target` is the network, route or eiendom. `to` is { tool, whole, part } or { tool, id }, { mode } for another of
   // the main tabs, or {} to close the editor; { cancel } when the change is to be thrown away
   const goToTool = (target, to) => {
     if (to.tool && target) {
       if (to.tool.startsWith('route')) openRouteTool(target, to.tool, to.id)
+      else if (to.tool.startsWith('owner') || to.tool === 'parcel') openOwnerTool(target, to.tool, to.id)
       else openNetworkTool(target, to.tool, to)
     } else {
       cancelEdit()
@@ -413,7 +424,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   // Leaving a tool with something unsaved keeps it open with `leaveTo` set, which shows UnsavedDialog
   const leaveTool = (to) => {
     if (unsavedEdit) setEdit((prev) => prev && { ...prev, leaveTo: to })
-    else goToTool(editedNetwork || editedRoute, to)
+    else goToTool(editedNetwork || editedRoute || editedOwner, to)
   }
 
   const changeMode = (next) => {
@@ -465,6 +476,11 @@ export default function AdminApp({ userEmail, onSignOut }) {
     alternativeClickRef.current = (id) => leaveTool({ tool: 'route-alternative', id })
   })
   const handleAlternativeClick = useCallback((id) => alternativeClickRef.current?.(id), [])
+  const parcelClickRef = useRef(null)
+  useEffect(() => {
+    parcelClickRef.current = (id) => leaveTool({ tool: 'parcel', id })
+  })
+  const handleParcelClick = useCallback((id) => parcelClickRef.current?.(id), [])
 
   // The editor drags the stretches' lines; the styles stay with them
   const handleNetworkVertexMove = useCallback((from, to) => {
@@ -623,11 +639,10 @@ export default function AdminApp({ userEmail, onSignOut }) {
   }
 
   const handleSave = async () => {
-    const missing = edit.kind === 'owner' ? missingOwnerFields(edit.draft)
-      : edit.kind === 'parcel' ? missingParcelFields(edit.draft)
-        : isRouteEdit(edit) ? missingRouteEditFields(edit)
-          : isNetworkEdit(edit) ? missingNetworkFields(edit)
-            : missingFields(edit)
+    const missing = isOwnerEdit(edit) ? missingOwnerEditFields(edit)
+      : isRouteEdit(edit) ? missingRouteEditFields(edit)
+        : isNetworkEdit(edit) ? missingNetworkFields(edit)
+          : missingFields(edit)
     if (missing.length) {
       setTried(true)
       return
@@ -653,19 +668,24 @@ export default function AdminApp({ userEmail, onSignOut }) {
         await refresh()
         selectArea(id)
         flash(edit.id ? 'Området er oppdatert' : 'Nytt område opprettet')
+      } else if (editedOwner) {
+        const { kind, id, draft } = edit
+        const isParcel = kind === 'parcel'
+        if (isParcel) await saveParcel(id ? { id } : null, draft)
+        else await saveOwner(editedOwner, draft)
+        const fresh = ownerWithParcels(await refreshOwners(), editedOwner.id)
+        goToTool(fresh, edit.leaveTo || { tool: OWNER_LISTS[kind] || kind })
+        const movedTo = isParcel && draft.ownerId !== editedOwner.id && owners.find((o) => o.id === draft.ownerId)
+        flash(movedTo ? `Teigen er flyttet til ${movedTo.name}` : isParcel ? (id ? 'Teigen er oppdatert' : 'Ny teig lagt til') : 'Eiendommen er oppdatert')
+        return
       } else if (edit.kind === 'owner') {
-        const original = edit.id ? owners.find((o) => o.id === edit.id) : null
-        const id = await saveOwner(original, edit.draft)
-        await refreshOwners()
-        if (!original) {
-          // A brand new owner has no land yet — go straight into drawing their first parcel
-          // instead of stopping on their (still empty) detail page.
-          flash('Eiendom opprettet – tegn teigen i kartet')
-          newParcel(id)
-          return
-        }
+        const id = await saveOwner(null, edit.draft)
+        const fresh = ownerWithParcels(await refreshOwners(), id)
         selectOwner(id)
-        flash('Eiendommen er oppdatert')
+        // It has no land yet: go straight to drawing its first teig
+        goToTool(fresh, { tool: 'parcel' })
+        flash('Eiendom opprettet – tegn teigen i kartet')
+        return
       } else if (editedRoute) {
         // A stretch redrawn so it overlaps another in a variant: say which, and save only when asked again
         // for the same drawing (the warning is tied to the points it was given for)
@@ -711,12 +731,6 @@ export default function AdminApp({ userEmail, onSignOut }) {
         await refreshNetworks()
         selectNetwork(id)
         flash('Nytt stinettverk opprettet')
-      } else {
-        const original = edit.id ? parcels.find((p) => p.id === edit.id) : null
-        await saveParcel(original, edit.draft)
-        await refreshOwners()
-        selectOwner(edit.draft.ownerId)
-        flash(edit.id ? 'Teigen er oppdatert' : 'Ny teig opprettet')
       }
       cancelEdit()
     } catch (error) {
@@ -778,9 +792,11 @@ export default function AdminApp({ userEmail, onSignOut }) {
         flash('Stinettverket er slettet')
         await refreshNetworks()
       } else {
-        await deleteParcel(parcels.find((p) => p.id === edit.id))
+        await deleteParcel({ id: edit.id })
+        const fresh = ownerWithParcels(await refreshOwners(), editedOwner.id)
+        goToTool(fresh, { tool: 'owner-parcels' })
         flash('Teigen er slettet')
-        await refreshOwners()
+        return
       }
       cancelEdit()
     } catch (error) {
@@ -796,24 +812,29 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const drawGeom = drawing ? drawnGeomType(edit) : null
   const drawCount = drawing ? edit.draft.points.length : 0
   const blockedDeleteCount = edit?.kind === 'area' && edit.id ? entries.filter((e) => e.area === edit.id).length : 0
-  // Deleting an owner cascades onto their parcels in the DB, so this only informs — it never blocks.
-  const ownerParcelCount = edit?.kind === 'owner' && edit.id ? parcels.filter((p) => p.ownerId === edit.id).length : 0
+
+  const editorTexts = editedRoute ? routeTexts : editedOwner ? ownerTexts : networkTexts
 
   const renderAside = () => {
     if (edit) {
-      return isOwnerEdit(edit) ? (
-        <OwnerEditForm
+      return editedOwner ? (
+        <OwnerEditorForm
+          key={edit.startedAt}
           edit={edit}
-          areas={areas}
+          owner={editedOwner}
           owners={owners}
+          areas={areas}
           placing={placing}
           tried={tried}
-          onCancel={cancelEdit}
+          busy={saving}
+          onLeave={leaveTool}
           onChange={updateDraft}
           onStartDraw={restartDrawing}
           onUndoPoint={undoPoint}
           onFinishDraw={finishDrawing}
         />
+      ) : isOwnerEdit(edit) ? (
+        <NewOwnerForm edit={edit} areas={areas} tried={tried} onCancel={cancelEdit} onChange={updateDraft} />
       ) : isNetworkEdit(edit) ? (
         <NetworkEditForm
           edit={edit}
@@ -895,9 +916,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           userLocation={geo.userLocation}
           onSelectArea={worklogMode ? selectArea : (id) => { setOwnerId(null); setInfoAreas([id]); navigate({ mode: 'finnes' }) }}
           onSelectRoute={selectRoute}
-          onEditOwner={editOwner}
-          onNewParcel={() => newParcel(owner.id)}
-          onEditParcel={editParcel}
+          onEditOwner={() => openOwnerTool(owner, OWNER_TOOLS[0].kind)}
         />
       )
     }
@@ -997,7 +1016,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
       return <RouteList routes={routes} areas={areas} entries={entries} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} onNewRoute={newRoute} />
     }
 
-    if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} onSelect={selectOwner} onNewOwner={newOwner} />
+    if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} query={ownerQuery} onQuery={setOwnerQuery} onSelect={selectOwner} onNewOwner={newOwner} />
 
     if (area) {
       return (
@@ -1050,18 +1069,20 @@ export default function AdminApp({ userEmail, onSignOut }) {
             {(loading || ownersLoading) && <p className="wl-empty">Laster inn…</p>}
           </div>
           {edit && (
-            isOwnerEdit(edit) ? (
-              <OwnerEditFooter
+            editedOwner ? (
+              <OwnerEditorFooter
                 edit={edit}
+                owner={editedOwner}
                 tried={tried}
                 saving={saving}
                 confirmDelete={confirmDelete}
-                ownerParcelCount={ownerParcelCount}
                 saveError={saveError}
                 onSave={handleSave}
                 onDelete={handleDelete}
-                onCancel={cancelEdit}
+                onLeave={leaveTool}
               />
+            ) : isOwnerEdit(edit) ? (
+              <NewOwnerFooter edit={edit} tried={tried} saving={saving} saveError={saveError} onSave={handleSave} onCancel={cancelEdit} />
             ) : isNetworkEdit(edit) ? (
               <NetworkEditFooter
                 edit={edit}
@@ -1145,6 +1166,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           onAlternativeClick={handleAlternativeClick}
           onNetworkClick={selectNetwork}
           onPartClick={handlePartClick}
+          onParcelClick={handleParcelClick}
           onNetworkVertexMove={handleNetworkVertexMove}
           onNetworkVertexInsert={handleNetworkVertexInsert}
           onPlace={handlePlace}
@@ -1199,6 +1221,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
                 : placing
                 ? `${drawCount} ${drawCount === 1 ? 'punkt' : 'punkter'} · klikk i kartet for å legge til${drawGeom === 'poly' && drawCount >= GEOM_MIN.poly ? ', eller klikk første punkt for å lukke' : ''}`
                 : editedRoute && !unsavedEdit ? 'Dra punktene for å endre linja'
+                : editedOwner && !unsavedEdit ? 'Dra punktene for å endre grensen'
                 : drawCount ? `${drawCount} punkter plassert · husk å lagre` : 'Ikke tegnet'}</span>
               {placing && drawCount > 0 && <button type="button" onClick={undoPoint}>Angre siste</button>}
               {placing && drawCount >= GEOM_MIN[drawGeom] && <button type="button" onClick={finishDrawing}>Fullfør</button>}
@@ -1225,7 +1248,11 @@ export default function AdminApp({ userEmail, onSignOut }) {
             <div className="wl-place-banner active">
               <span>Trykk på en avstikker eller omvei for å endre den</span>
             </div>
-          ) : edit && edit.kind !== 'owner' && !isNetworkEdit(edit) && !isRouteEdit(edit) && (
+          ) : edit?.kind === 'owner-parcels' && editedOwner?.parcels.length ? (
+            <div className="wl-place-banner active">
+              <span>Trykk på en teig for å endre den</span>
+            </div>
+          ) : edit && !isOwnerEdit(edit) && !isNetworkEdit(edit) && !isRouteEdit(edit) && (
             <div className={`wl-place-banner ${placing ? 'active' : ''}`}>
               <span>{placing ? `Klikk i kartet for å plassere ${placeName}` : `Dra markøren for å justere ${placeName}`}</span>
               <button type="button" onClick={() => setPlacing((p) => !p)}>{placing ? 'Avbryt' : 'Plasser på nytt'}</button>
@@ -1238,15 +1265,15 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
       {edit?.leaveTo && (
         <UnsavedDialog
-          text={(editedRoute ? routeTexts : networkTexts).UNSAVED[edit.kind]}
-          saveLabel={(editedRoute ? routeTexts : networkTexts).SAVE_LABELS[edit.kind]}
-          missing={editedRoute ? missingRouteEditFields(edit) : missingNetworkFields(edit)}
+          text={editorTexts.UNSAVED[edit.kind]}
+          saveLabel={editorTexts.SAVE_LABELS[edit.kind]}
+          missing={editedRoute ? missingRouteEditFields(edit) : editedOwner ? missingOwnerEditFields(edit) : missingNetworkFields(edit)}
           cancelling={Boolean(edit.leaveTo.cancel)}
           saving={saving}
           saveError={saveError}
           onSave={handleSave}
           onStay={() => setEdit((prev) => prev && { ...prev, leaveTo: null })}
-          onDiscard={() => goToTool(editedNetwork || editedRoute, edit.leaveTo)}
+          onDiscard={() => goToTool(editedNetwork || editedRoute || editedOwner, edit.leaveTo)}
         />
       )}
     </div>

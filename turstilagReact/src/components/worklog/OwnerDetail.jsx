@@ -18,10 +18,10 @@ const Icon = ({ html }) => <span className="wl-ico" dangerouslySetInnerHTML={{ _
 // An eiendom: hero with the owner symbol, facts, contact persons, hensyn, routes across the land and
 // the points on it. `onSelectPoint` gives the Hva finnes point rows; without it (Arbeidslogg) the
 // points are the expandable worklog entries driven by `entryId`/`onToggleEntry`.
-// onEditOwner / onNewParcel / onEditParcel are only passed in admin.
+// `onEditOwner` (admin) opens the editor, where every change to the eiendom is made.
 export default function OwnerDetail({
   owner, areas, routes = [], userLocation, entryId, backLabel = '← Alle områder', onBack, onToggleEntry, onSelectPoint,
-  onSelectArea, onSelectRoute, onEditOwner, onNewParcel, onEditParcel,
+  onSelectArea, onSelectRoute, onEditOwner,
 }) {
   const ownerAreas = areas.filter((a) => owner.hubIds.includes(a.id))
   const ownerRoutes = routes.filter((r) => r.anyOwnerIds.includes(owner.id))
@@ -142,29 +142,14 @@ export default function OwnerDetail({
         <span className="wl-mono">{plural(owner.parcels.length, 'teig', 'teiger')} · {daaText(owner.daa)} daa</span>
       </div>
 
-      {onNewParcel && (
-        <div className="wl-pad"><button type="button" className="wl-dashed-btn" onClick={onNewParcel}>+ Ny teig for {owner.name}</button></div>
-      )}
-
       <div className="wl-list wl-parcel-list">
         {owner.parcels.map((parcel) => (
           <div key={parcel.id} className="wl-parcel-row">
-            <div className="wl-parcel-main">
-              <div className="wl-owner-swatch-box" style={{ background: owner.fill, boxShadow: `inset 0 0 0 2px ${owner.color}` }}>{parcel.teig}</div>
-              <div className="wl-area-row-main">
-                <span className="wl-area-name">{parcelLabel(parcel)}</span>
-                {parcel.name && <span className="wl-mono">Teig {parcel.teig}</span>}
-              </div>
-              <div className="wl-area-count">
-                <span className="wl-big-number">{daaText(parcel.daa)}</span>
-                <span className="wl-mono small">daa</span>
-              </div>
-            </div>
-            {onEditParcel && (
-              <button type="button" className="wl-icon-btn" title="Rediger teig" onClick={() => onEditParcel(parcel)}>
-                <Icon html={PENCIL} />
-              </button>
-            )}
+            <span className="wl-list-row-main">
+              <span className="wl-list-row-name">{parcelLabel(parcel)}</span>
+              {parcel.name && <span className="wl-list-row-sub">Teig {parcel.teig}</span>}
+            </span>
+            <span className="wl-list-row-length">{daaText(parcel.daa)} daa</span>
           </div>
         ))}
         {owner.parcels.length === 0 && <p className="wl-empty">Ingen teiger registrert ennå.</p>}

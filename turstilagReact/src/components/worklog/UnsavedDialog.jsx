@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 
-// Shown over the whole page when the admin leaves a tool in the stinettverk or turrute
-// editor with something unsaved; `text` says what, `missing` what keeps it from being saved. Nothing else
+// Shown over the whole page when the admin leaves a tool in the stinettverk, turrute or
+// eiendom editor with something unsaved; `text` says what, `missing` what keeps it from being saved. Nothing else
 // can be used until it is answered; Esc is the same as «Fortsett å redigere». Something half done, like a
 // path with one point, can't be saved, so then it only offers to go on or discard. So does «Avbryt»
 // (`cancelling`), which is a choice not to save.

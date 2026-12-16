@@ -11,6 +11,12 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 
 - Hva finnes: seksjonene (Krysningspunkter, Benker osv.) er lukket fra start. De du åpner, står åpne
   når du går tilbake fra et punkt.
+- Hva finnes: ryddigere kart. Punkter som ligger tett, er samlet i en sirkel med antall; trykk på den for å zoome
+  inn. Når du åpner et punkt, blir de andre små prikker
+  ([#45](https://github.com/simholmen/turstilag/issues/45))
+- Hva finnes: eiendommene er skjult fra start. Slå dem på med «Eiendommer» i kartet
+- Eiendommer: ryddigere liste, gruppert etter turområde og med søk, som for turruter og stinettverk
+- Eiendommer på kartet: navn vises bare der det er plass. Zoom inn for å se flere
 - Stinettverk: viser hvor langt nettverket er til sammen, i stedet for antall kryss og blindender
   ([#23](https://github.com/simholmen/turstilag/issues/23))
 - Stinettverk: ryddigere liste med søk, og siden for hvert nettverk viser hvor mye av stiene som har storfe, og
@@ -48,13 +54,15 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - Stinettverk: trykk på en sti i kartet for å bytte farge og linjetype eller fjerne den
   ([#42](https://github.com/simholmen/turstilag/issues/42))
 - Stinettverk: fjern bare et stykke av en sti, ikke bare hele biten fra kryss til kryss
-- Stinettverk og turruter: tydelig spørsmål midt på skjermen hvis du går videre uten å ha lagret
+- Stinettverk, turruter og eiendommer: tydelig spørsmål midt på skjermen hvis du går videre uten å ha lagret
 - Turruter: all redigering er samlet bak «Rediger rute»: linja i kartet, avstikkere og omveier, varianter, og
   navn og info. Du blir værende der når du lagrer
   ([#25](https://github.com/simholmen/turstilag/issues/25))
 - Turruter: en ny avstikker eller omvei blir med en gang et valg for turgåerne. Før måtte du lage en
   variant av den etterpå. Du kan når som helst slå av og på om turgåerne kan velge den
   ([#25](https://github.com/simholmen/turstilag/issues/25))
+- Eiendommer: all redigering er samlet bak «Rediger eiendom»: teiger, kontaktpersoner, og navn og info. Du blir
+  værende der når du lagrer, og du kan trykke på en teig i kartet for å endre den
 - Tegning i kartet: «Fullfør» vises først når det er tegnet nok
 
 **For utvikling**

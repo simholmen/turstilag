@@ -89,6 +89,7 @@ function App() {
   const [difficulty, setDifficulty] = useState(null)
   const [routeQuery, setRouteQuery] = useState('')
   const [networkQuery, setNetworkQuery] = useState('')
+  const [ownerQuery, setOwnerQuery] = useState('')
   const [noDataDismissed, setNoDataDismissed] = useState(false)
   // Mobile only: fold the bottom panel away so the map fills the screen. Remembers the selection
   // it was folded on, so picking something else on the map opens the panel again.
@@ -315,7 +316,7 @@ function App() {
       return <RouteList routes={routes} areas={areas} entries={entries} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} />
     }
 
-    if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} onSelect={selectOwner} />
+    if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} query={ownerQuery} onQuery={setOwnerQuery} onSelect={selectOwner} />
 
     if (area) {
       return (
