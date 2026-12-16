@@ -36,14 +36,21 @@ export const STRETCH_STYLES = {
   trapp: [{ color: '#fff', weight: 9 }, { color: BRIDGE_COLOR, weight: 3 }, { color: '#3b3128', weight: 9, dashArray: '2 4' }],
   // A row of round links beside the path
   kjetting: [{ color: '#fff', weight: 7 }, { color: '#3b3f44', weight: 2 }, { color: '#3b3f44', weight: 5, dashArray: '0.1 7', lineCap: 'round' }],
-  // Grey stones with dark joints
-  naturstein: [{ color: '#6f6a62', weight: 9 }, { color: '#bdb7ab', weight: 6, dashArray: '6 3' }],
+  // Big grey stepping stones, each with a dark edge and a white rim
+  naturstein: [['#fff', 13], ['#55524c', 10.5], ['#a5a198', 7.5]].map(([color, weight]) => ({ color, weight, dashArray: '0.1 12', lineCap: 'round' })),
   // Short blue pipes across the path
   stikkror: [{ color: '#fff', weight: 7 }, { color: BRIDGE_COLOR, weight: 2 }, { color: '#3a7ca5', weight: 11, dashArray: '3 7' }],
   // Speckled grey, darker and rougher than steinstøv
   grus: [{ color: '#5c5c5a', weight: 9 }, { color: '#a7a7a3', weight: 6 }, { color: '#454543', weight: 2, dashArray: '0.1 5', lineCap: 'round' }],
-  // Broken warm brown chips
-  treflis: [{ color: '#5b3a1a', weight: 9 }, { color: '#a8743f', weight: 6, dashArray: '4 2' }],
+  // Short brown chips scattered on pale wood: a pale line splits the wide dashes into two rows, and a third
+  // row lies between them, half a step on
+  treflis: [
+    { color: '#fff', weight: 13 },
+    { color: '#ecd3aa', weight: 11 },
+    { color: '#7a4a1e', weight: 9, dashArray: '5 5' },
+    { color: '#ecd3aa', weight: 4.5 },
+    { color: '#7a4a1e', weight: 2.2, dashArray: '5 5', dashOffset: '5' },
+  ],
   // Smooth pale grey
   steinstov: [{ color: '#8c8a85', weight: 9 }, { color: '#dcd9d2', weight: 6 }],
 }
