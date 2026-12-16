@@ -14,11 +14,13 @@ import { useIsMobile } from './hooks/useIsMobile'
 import { useSheetDrag } from './hooks/useSheetDrag'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useGeolocation } from './hooks/useGeolocation'
+import { countRoute, countTab } from './lib/analytics'
 import { useMapClicks } from './hooks/useMapClicks'
 import { buildAreaViews } from './models/worklog'
 import { ALL_KINDS, DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
 import { buildOwnerViews, ownersForArea } from './models/owners'
 import SiteHeader from './components/worklog/SiteHeader'
+import StatisticsNote from './components/StatisticsNote'
 import WorklogMap from './components/worklog/WorklogMap'
 import MapLegend from './components/worklog/MapLegend'
 import MapLayerChips from './components/worklog/MapLayerChips'
@@ -126,6 +128,14 @@ function App() {
   const route = mode === 'ruter' ? routes.find((r) => r.id === nav.route) : null
   const network = mode === 'stinettverk' ? networks.find((n) => n.id === nav.network) : null
   const shownRoutes = difficulty ? routes.filter((r) => routeHasDifficulty(r, difficulty)) : routes
+
+  // Visitor statistics: which tabs are used, and which routes are opened
+  useEffect(() => { countTab(mode) }, [mode])
+  const openRoute = useRef(null)
+  useEffect(() => {
+    if (route && openRoute.current !== route.id) countRoute(route)
+    openRoute.current = route?.id ?? null
+  }, [route])
 
   // `replace` swaps the current step in the browser history instead of adding one
   const navigate = useCallback((patch, { replace = false } = {}) => {
@@ -381,6 +391,7 @@ function App() {
           <div className="wl-scroll" ref={scrollRef}>
             {renderAside()}
             {(loading || ownersLoading) && <p className="wl-empty">Laster inn…</p>}
+            {!loading && !areaId && !ownerId && !nav.point && !nav.route && !nav.network && <StatisticsNote />}
           </div>
         </aside>
 

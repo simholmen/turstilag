@@ -3839,3 +3839,19 @@ textarea.wl-input {
 .wl-route-arrow {
   display: block;
 }
+
+/* About the visitor statistics, under the lists */
+.wl-statistics {
+  margin: 8px 0 24px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted, #5b6259);
+}
+
+.wl-statistics summary {
+  cursor: pointer;
+}
+
+.wl-statistics p {
+  margin: 8px 0 0;
+}
