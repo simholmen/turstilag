@@ -11,26 +11,11 @@ Ingenting ennå.
 
 ## Sjekkliste for produksjon
 
-Gjelder v1.1.0. Tøm den når utgivelsen er ferdig, utenom «Besøksstatistikk» hvis den ikke er slått på.
+Ingen migreringer venter.
 
-**Migreringer som må kjøres:**
+**Gjenstår etter v1.1.0:**
 
-| Migrering | Hva den gjør | Kan angres? |
-| --- | --- | --- |
-| `20261215120000_stinettverk_beitefarger.sql` | Tillater lilla og grå. Gjør alle røde stier blå og alle mørkeblå lilla. | Nei, det lagres ikke hvilke stier som var røde |
-| `20261216120000_kvisting_undertype.sql` | Tillater undertypen «Kvisting» på stiforbedringer. Endrer ingen data. | Ja, men punkter som har fått «Kvisting», må først få en annen undertype |
-| `20261217120000_vedlikeholdsansvar.sql` | Nye tabeller for vedlikeholdsgrupper og stiene deres. Navn, telefon og e-post kan bare leses av admin. Endrer ingen data som finnes fra før. | Ja, men da blir gruppene borte |
-
-**Rekkefølge** (kommandoene kjøres i `turstilagReact`):
-
-- [ ] Noen som er kjent i området, er klar til å gå over fargene. Alle stier som var røde eller blå, vises
-      som «Ikke storfe» med en gang.
-- [ ] Ta en kopi av dataene i produksjon: `npm run local:data`, og kopier `local-dev/data/prod-data.sql` til
-      et trygt sted. Filen inneholder persondata og skal ikke i git. Kommandoen bytter også ut de lokale testdataene.
-- [ ] Se hva som blir kjørt: `npx supabase db push --dry-run`. Det skal bare være migreringene i tabellen.
-- [ ] Kjør migreringene: `npm run db:push`
-- [ ] Slå sammen `develop` til `main` rett etterpå. Til den nye siden er ute, vises de lilla stiene som røde.
-- [ ] Sjekk på nettsiden at Edlandsfjellet har blå og lilla stier, og at tegnforklaringen har fire farger.
+- [ ] Noen som er kjent i området, går over fargene på stiene. Alt som ikke er lilla, vises nå som «Ikke storfe».
 - [ ] Bytt undertype på «Stirydding i Hålandsskogen» fra Grus til Kvisting i admin.
 - [ ] Sjekk at fanen «Vedlikeholdsansvar» åpnes i admin, og legg inn gruppene der.
 
@@ -45,6 +30,10 @@ Gjelder v1.1.0. Tøm den når utgivelsen er ferdig, utenom «Besøksstatistikk»
 ## Ute nå
 
 Det som ligger på `main`, sist oppdatert 17. desember 2026.
+
+### v1.1.1 – 17. desember 2026
+
+- Lenken til Arbeidslogg øverst på nettsiden er fjernet, siden den ikke er i bruk
 
 ### v1.1.0 – 17. desember 2026
 
@@ -126,7 +115,7 @@ Det som ligger på `main`, sist oppdatert 17. desember 2026.
   Alle som er logget inn i admin, kan endre alle gruppene
   ([#28](https://github.com/simholmen/turstilag/issues/28))
 - Tegning i kartet: «Fullfør» vises først når det er tegnet nok
-- Lenken til Arbeidslogg øverst er fjernet, siden den ikke er i bruk
+- Lenken til Arbeidslogg øverst i admin er fjernet, siden den ikke er i bruk
 
 **For utvikling**
 
