@@ -80,7 +80,12 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
   ([#47](https://github.com/simholmen/turstilag/issues/47))
 - Eiendommer: all redigering er samlet bak «Rediger eiendom»: teiger, kontaktpersoner, og navn og info. Du blir
   værende der når du lagrer, og du kan trykke på en teig i kartet for å endre den
+- Ny fane, «Vedlikeholdsansvar», som bare vises i admin: lag grupper med personer (navn, telefon og e-post), gi hver gruppe en farge, og trykk på
+  stiene den har ansvar for. Stier uten gruppe er grå, og du kan søke på navn for å se hvem som har ansvar for hva.
+  Alle som er logget inn i admin, kan endre alle gruppene
+  ([#28](https://github.com/simholmen/turstilag/issues/28))
 - Tegning i kartet: «Fullfør» vises først når det er tegnet nok
+- Lenken til Arbeidslogg øverst er fjernet, siden den ikke er i bruk
 
 **For utvikling**
 
@@ -98,6 +103,7 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 | --- | --- | --- |
 | `20261215120000_stinettverk_beitefarger.sql` | Tillater lilla og grå. Gjør alle røde stier blå og alle mørkeblå lilla. | Nei, det lagres ikke hvilke stier som var røde |
 | `20261216120000_kvisting_undertype.sql` | Tillater undertypen «Kvisting» på stiforbedringer. Endrer ingen data. | Ja, men punkter som har fått «Kvisting», må først få en annen undertype |
+| `20261217120000_vedlikeholdsansvar.sql` | Nye tabeller for vedlikeholdsgrupper og stiene deres. Navn, telefon og e-post kan bare leses av admin. Endrer ingen data som finnes fra før. | Ja, men da blir gruppene borte |
 
 **Rekkefølge** (kommandoene kjøres i `turstilagReact`):
 

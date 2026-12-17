@@ -3,15 +3,15 @@ import { useCallback } from 'react'
 // What a click in the map does to what is open: a click on it again, or beside everything, closes it and
 // brings the rest back; a click on something else opens that. In Turruter a point or an eiendom lies on
 // top of a route, so it closes first and the route next. Arbeidslogg has its own way.
-export function useMapClicks({ nav, ownerId, setOwnerId, navigate, selectPoint, selectOwner, selectRoute, selectNetwork }) {
-  const { mode, point, route, variant, network } = nav
+export function useMapClicks({ nav, ownerId, setOwnerId, navigate, selectPoint, selectOwner, selectRoute, selectNetwork, selectGroup }) {
+  const { mode, point, route, variant, network, group } = nav
 
   const closeTop = useCallback(() => {
     if (mode === 'arbeidslogg') return
     if (ownerId) setOwnerId(null)
     else if (point && route) navigate({ route, variant })
-    else if (point || route || network) navigate({ mode })
-  }, [mode, point, route, variant, network, ownerId, setOwnerId, navigate])
+    else if (point || route || network || group) navigate({ mode })
+  }, [mode, point, route, variant, network, group, ownerId, setOwnerId, navigate])
 
   const clickPoint = useCallback((key) => {
     if (!ownerId && key === point) closeTop()
@@ -34,5 +34,11 @@ export function useMapClicks({ nav, ownerId, setOwnerId, navigate, selectPoint, 
     else selectNetwork(id)
   }, [ownerId, network, closeTop, selectNetwork])
 
-  return { closeTop, clickPoint, clickOwner, clickRoute, clickNetwork }
+  // Vedlikeholdsansvar is only in admin
+  const clickGroup = useCallback((id) => {
+    if (!ownerId && id === group) closeTop()
+    else selectGroup(id)
+  }, [ownerId, group, closeTop, selectGroup])
+
+  return { closeTop, clickPoint, clickOwner, clickRoute, clickNetwork, clickGroup }
 }

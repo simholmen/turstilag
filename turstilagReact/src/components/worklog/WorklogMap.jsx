@@ -7,6 +7,7 @@ import { directionArrows, restartRoute } from '../../models/routeLine'
 import { DIFFICULTY, routeEnds, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
 import { OWNER_ICON, parcelLabel } from '../../models/owners'
 import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath, picksStretch, restyledPart } from '../../models/networks'
+import { maintenanceLayers } from '../../models/maintenance'
 import { snapLineToStretches } from '../../models/geometry'
 import { clusterPoints, placeLabels } from '../../models/declutter'
 import { useGeolocation } from '../../hooks/useGeolocation'
@@ -128,8 +129,8 @@ const addGeometry = (group, entry, options) => {
 }
 
 function Markers({
-  mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing,
-  onAreaClick, onEntryClick, onBackgroundClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert,
+  mode, areas, entries, parcels, owners, routes, networks, groups, layers, areaId, entryId, ownerId, routeId, variantId, networkId, groupId, filter, edit, drawGeom, placing,
+  onAreaClick, onEntryClick, onBackgroundClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onGroupPathClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape,
 }) {
   const map = useMap()
@@ -152,9 +153,11 @@ function Markers({
   }, [map])
 
   useMapEvent('click', (event) => {
-    if (placing) onPlace([round(event.latlng.lat), round(event.latlng.lng)])
+    if (placing) {
+      const beside = map.containerPointToLatLng(event.containerPoint.add([1, 0]))
+      onPlace([round(event.latlng.lat), round(event.latlng.lng)], map.distance(event.latlng, beside))
     // A click on a line or an area reaches the map too
-    else if (!edit && !event.originalEvent.target.closest?.('.leaflet-interactive')) onBackgroundClick?.()
+    } else if (!edit && !event.originalEvent.target.closest?.('.leaflet-interactive')) onBackgroundClick?.()
   })
 
   // Lines are sized to the zoom; restyle them in place rather than redraw the map
@@ -309,6 +312,41 @@ function Markers({
           }
         }
       })
+    }
+
+    // Vedlikeholdsansvar: every path in one grey, and over it each group's in the group's colour. The group
+    // open or being edited stands out, as drawn so far, with the others dimmed.
+    if (mode === 'vedlikehold') {
+      const pathDraft = edit?.kind === 'group-paths' ? edit.draft : null
+      const focusId = edit ? edit.id : groupId
+      const addPaths = (lines, color, { open = false, dim = false } = {}) => LINE_LAYER_ORDER.forEach((layer) => lines.forEach((line) => {
+        addStyledLine(line, (scale) => {
+          const style = maintenanceLayers(color, open, scale)[layer]
+          return { ...style, opacity: style.opacity * (dim ? 0.4 : 1) }
+        }, { interactive: false })
+      }))
+      addPaths(networks.flatMap((n) => n.parts), null, { dim: Boolean(focusId) && !pathDraft })
+      const shownGroups = groups.map((g) => (g.id !== focusId ? g
+        : { ...g, color: draft?.color || g.color, stretches: pathDraft?.stretches || g.stretches }))
+      const drawGroup = (g, open) => addPaths(g.stretches.map((s) => s.line), g.color, { open, dim: Boolean(focusId) && !open })
+      shownGroups.filter((g) => g.id !== focusId).forEach((g) => drawGroup(g, false))
+      const focus = shownGroups.find((g) => g.id === focusId)
+      if (focus) drawGroup(focus, true)
+
+      if (pathDraft?.from) {
+        L.circleMarker(pathDraft.from.ll, { radius: 8, color: '#1b2620', weight: 3, fillColor: '#ffd84a', fillOpacity: 1, interactive: false }).addTo(group)
+      }
+      // Wide invisible lines to tap: the paths, and above them each group's, which says whose they are
+      const addTapLine = (line, onClick, name) => {
+        const hit = L.polyline(line, { color: '#000', weight: 24, opacity: 0, interactive: true }).on('click', onClick).addTo(group)
+        if (name) hit.bindTooltip(escapeHtml(name), { sticky: true, className: 'wl-owner-tip' })
+      }
+      if (interactive || (pathDraft && !placing)) {
+        networks.forEach((n) => n.parts.forEach((part, i) => addTapLine(part, () => onGroupPathClick?.(n.id, i))))
+      }
+      if (interactive) {
+        groups.forEach((g) => g.stretches.forEach((s) => addTapLine(s.line, () => onGroupPathClick?.(s.networkId, null, g.id), g.name)))
+      }
     }
 
     // The path clicked in the map, in the style it is being given
@@ -624,13 +662,13 @@ function Markers({
         }
       }
     }
-  }, [mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, map])
+  }, [mode, areas, entries, parcels, owners, routes, networks, groups, layers, areaId, entryId, ownerId, routeId, variantId, networkId, groupId, filter, edit, drawGeom, placing, onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onGroupPathClick, onNetworkVertexMove, onNetworkVertexInsert, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, map])
 
   return null
 }
 
 // The tab whose whole overview a view shows, nothing being open in it
-const overviewMode = (key) => key?.match(/^fit:(finnes|stinettverk|ruter|grunneiere):/)?.[1] || null
+const overviewMode = (key) => key?.match(/^fit:(finnes|stinettverk|ruter|grunneiere|vedlikehold):/)?.[1] || null
 
 // Moves the map whenever `view.key` changes: fits to a set of points or flies to one
 function Viewport({ view, isMobile }) {
@@ -669,12 +707,13 @@ function Viewport({ view, isMobile }) {
 
 // `mode` is 'arbeidslogg' (area pins with counts, circular markers — also the admin view), or one of
 // the sign-symbol modes: 'finnes', 'ruter' (route lines, and what lies along the selected route) and
-// 'grunneiere' (parcels) and 'stinettverk' (trail networks and their nodes). In those, square markers are
+// 'grunneiere' (parcels), 'stinettverk' (trail networks and their nodes) and 'vedlikehold' (the same paths by who
+// looks after them, admin only). In those, square markers are
 // drawn for the kinds in `layers.kinds`. `drawGeom` is set while an edit is being drawn vertex by vertex.
 export default function WorklogMap({
-  mode = 'arbeidslogg', areas, entries, parcels = [], owners = [], routes = [], networks = [], layers = { kinds: [], work: true, owners: true, routes: false },
-  areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, version, isMobile, geo,
-  onAreaClick, onEntryClick, onBackgroundClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onNetworkVertexMove, onNetworkVertexInsert,
+  mode = 'arbeidslogg', areas, entries, parcels = [], owners = [], routes = [], networks = [], groups = [], layers = { kinds: [], work: true, owners: true, routes: false },
+  areaId, entryId, ownerId, routeId, variantId, networkId, groupId, filter, edit, drawGeom, placing, version, isMobile, geo,
+  onAreaClick, onEntryClick, onBackgroundClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onGroupPathClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, children,
 }) {
   const view = useMemo(() => {
@@ -711,6 +750,9 @@ export default function WorklogMap({
     const network = networkId && networks.find((n) => n.id === networkId)
     if (network?.parts.length) return { key: `network:${networkId}`, fit: network.parts.flat() }
 
+    const group = groupId && groups.find((g) => g.id === groupId)
+    if (group?.stretches.length) return { key: `group:${groupId}`, fit: group.stretches.flatMap((s) => s.line) }
+
     if (ownerView) return ownerView
 
     if (mode === 'finnes') {
@@ -718,6 +760,9 @@ export default function WorklogMap({
     }
     if (mode === 'stinettverk') {
       return { key: `fit:stinettverk:${version}:${networks.length}`, fit: networks.flatMap((n) => n.parts.flat()) }
+    }
+    if (mode === 'vedlikehold') {
+      return { key: `fit:vedlikehold:${version}:${networks.length}`, fit: networks.flatMap((n) => n.parts.flat()) }
     }
     if (mode === 'ruter') {
       return { key: `fit:ruter:${version}:${routes.length}`, fit: routes.flatMap((r) => r.latLngs) }
@@ -734,7 +779,7 @@ export default function WorklogMap({
         ...(layers.owners ? parcels.flatMap((p) => p.latLngRings.flat()) : []),
       ]
     return { key: `fit:${areaId ?? 'all'}:${version}:${layers.work}:${layers.owners}`, fit }
-  }, [mode, edit, drawGeom, entryId, entries, routeId, routes, networkId, networks, areaId, areas, ownerId, owners, parcels, layers, version])
+  }, [mode, edit, drawGeom, entryId, entries, routeId, routes, networkId, networks, groupId, groups, areaId, areas, ownerId, owners, parcels, layers, version])
 
   const [map, setMap] = useState(null)
   const [baseLayer, setBaseLayer] = useState(readLayer)
@@ -768,12 +813,15 @@ export default function WorklogMap({
           variantId={variantId}
           networks={networks}
           networkId={networkId}
+          groups={groups}
+          groupId={groupId}
           drawGeom={drawGeom}
           onRouteClick={onRouteClick}
           onAlternativeClick={onAlternativeClick}
           onNetworkClick={onNetworkClick}
           onPartClick={onPartClick}
           onParcelClick={onParcelClick}
+          onGroupPathClick={onGroupPathClick}
           onNetworkVertexMove={onNetworkVertexMove}
           onNetworkVertexInsert={onNetworkVertexInsert}
           onCloseShape={onCloseShape}
