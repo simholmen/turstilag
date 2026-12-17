@@ -5,10 +5,12 @@ import milestoneIcon from 'lucide-static/icons/milestone.svg?raw'
 import routeIcon from 'lucide-static/icons/route.svg?raw'
 import landPlotIcon from 'lucide-static/icons/land-plot.svg?raw'
 import waypointsIcon from 'lucide-static/icons/waypoints.svg?raw'
+import wrenchIcon from 'lucide-static/icons/wrench.svg?raw'
 import { useWorklog } from './hooks/useWorklog'
 import { useOwners } from './hooks/useOwners'
 import { useRoutes } from './hooks/useRoutes'
 import { useNetworks } from './hooks/useNetworks'
+import { useMaintenance } from './hooks/useMaintenance'
 import { useIsMobile } from './hooks/useIsMobile'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useGeolocation } from './hooks/useGeolocation'
@@ -27,6 +29,9 @@ import {
   nearestOnNetwork, networkEditDirty, networkPath, networkStyle, networkToolDraft, picksStretch, readSnapM, removePart, removeStretch, saveNetwork,
   setNetworkGeometry, setNetworkStyle, setNetworkStyleAll, setPartStyle, snapToNode, storeSnapM,
 } from './models/networks'
+import {
+  GROUP_TOOLS, deleteGroup, groupEditDirty, groupToolDraft, missingGroupFields, newGroupDraft, saveGroup, saveGroupPaths, tapPath, tapStretch, undoPaths,
+} from './models/maintenance'
 import { ALL_KINDS, DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
 import {
   OWNER_COLORS, OWNER_LISTS, OWNER_TOOLS, buildOwnerViews, emptyContact, deleteOwner, deleteParcel, missingOwnerEditFields, ownerEditDirty, ownerToolDraft,
@@ -57,18 +62,24 @@ import { RouteEditFooter, RouteEditForm } from './components/worklog/RouteEditPa
 import NetworkList from './components/networks/NetworkList'
 import NetworkDetail from './components/networks/NetworkDetail'
 import * as networkTexts from './components/networks/saveLabels'
+import GroupList from './components/maintenance/GroupList'
+import GroupDetail from './components/maintenance/GroupDetail'
+import { GroupEditorFooter, GroupEditorForm } from './components/maintenance/GroupEditor'
+import * as groupTexts from './components/maintenance/saveLabels'
 import UnsavedDialog from './components/worklog/UnsavedDialog'
 import { NetworkEditFooter, NetworkEditForm } from './components/networks/NetworkEditPanel'
 
-// Same order as the public page; Stinettverk, the first, is what it opens on
+// Same order as the public page; Stinettverk, the first, is what it opens on. Vedlikeholdsansvar is only in admin.
 const MODES = [
   { id: 'stinettverk', label: 'Stinettverk', icon: waypointsIcon },
   { id: 'ruter', label: 'Turruter', icon: routeIcon },
   { id: 'grunneiere', label: 'Eiendommer', icon: landPlotIcon },
   { id: 'finnes', label: 'Hva finnes', icon: milestoneIcon },
+  { id: 'vedlikehold', label: 'Vedlikeholdsansvar', icon: wrenchIcon },
 ]
-// Arbeidslogg is still reachable (?modus=arbeidslogg), just not one of the primary tabs
-const MODE_IDS = ['stinettverk', 'finnes', 'ruter', 'grunneiere', 'arbeidslogg']
+// DEPRECATED: Arbeidslogg isn't used any more and nothing links to it. The code is kept for now, and it still opens on
+// ?modus=arbeidslogg. To remove it: everything behind `worklogMode` here and mode 'arbeidslogg' elsewhere.
+const MODE_IDS = ['stinettverk', 'finnes', 'ruter', 'grunneiere', 'vedlikehold', 'arbeidslogg']
 
 // Mode and the selected point/route/network live in the URL so they survive reloads and Back works
 const readUrl = () => {
@@ -80,15 +91,17 @@ const readUrl = () => {
     route: mode === 'ruter' ? q.get('rute') : null,
     variant: mode === 'ruter' && q.get('rute') ? q.get('variant') : null,
     network: mode === 'stinettverk' ? q.get('nettverk') : null,
+    group: mode === 'vedlikehold' ? q.get('gruppe') : null,
   }
 }
 
-const buildSearch = ({ mode, point, route, variant, network }) => {
+const buildSearch = ({ mode, point, route, variant, network, group }) => {
   const q = new URLSearchParams({ modus: mode })
   if (point) q.set('punkt', point)
   if (route) q.set('rute', route)
   if (route && variant) q.set('variant', variant)
   if (network) q.set('nettverk', network)
+  if (group) q.set('gruppe', group)
   return `?${q.toString()}`
 }
 
@@ -122,6 +135,8 @@ const drawsRoute = (edit) => edit?.kind === 'route-line' || edit?.kind === 'rout
 // 'network' (name etc. — plus the first path when new), or another of the stinettverk editor's tools
 // (NETWORK_TOOLS)
 const isNetworkEdit = (edit) => Boolean(edit?.kind?.startsWith('network'))
+// 'group' without an id (a new maintenance group, one form), or a tool of the group editor (GROUP_TOOLS)
+const isGroupEdit = (edit) => Boolean(edit?.kind?.startsWith('group'))
 
 // A network edit draws a path when it adds one: always for 'network-path', and for a new network
 const drawsPath = (edit) => edit?.kind === 'network-path' || (edit?.kind === 'network' && !edit.id)
@@ -147,6 +162,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const { owners, parcels, loading: ownersLoading, refresh: refreshOwners } = useOwners()
   const { routes, refresh: refreshRoutes } = useRoutes()
   const { networks, refresh: refreshNetworks } = useNetworks()
+  const { groups, loading: groupsLoading, error: groupsError, refresh: refreshGroups } = useMaintenance()
   const isMobile = useIsMobile()
   const geo = useGeolocation()
   const { width: sidebarWidth, dragging: resizing, startResize } = useSidebarWidth()
@@ -165,6 +181,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const [routeQuery, setRouteQuery] = useState('')
   const [networkQuery, setNetworkQuery] = useState('')
   const [ownerQuery, setOwnerQuery] = useState('')
+  const [groupQuery, setGroupQuery] = useState('')
 
   const [edit, setEdit] = useState(null)
   const [placing, setPlacing] = useState(false)
@@ -203,6 +220,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const point = mode === 'finnes' || mode === 'ruter' ? entries.find((e) => e.key === nav.point) : null
   const route = mode === 'ruter' ? routes.find((r) => r.id === nav.route) : null
   const network = mode === 'stinettverk' ? networks.find((n) => n.id === nav.network) : null
+  const group = mode === 'vedlikehold' ? groups.find((g) => g.id === nav.group) : null
   const shownRoutes = difficulty ? routes.filter((r) => routeHasDifficulty(r, difficulty)) : routes
 
   // The network, route or eiendom open in its editor, and whether the open tool has something unsaved
@@ -210,7 +228,9 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const editedRoute = isRouteEdit(edit) && edit.draft.routeId ? routes.find((r) => r.id === edit.draft.routeId) : null
   const editedOwnerId = edit?.kind === 'parcel' ? edit.draft.inOwnerId : isOwnerEdit(edit) ? edit.id : null
   const editedOwner = editedOwnerId ? ownerViews.find((o) => o.id === editedOwnerId) : null
-  const unsavedEdit = editedNetwork ? networkEditDirty(edit, editedNetwork)
+  const editedGroup = isGroupEdit(edit) && edit.id ? groups.find((g) => g.id === edit.id) : null
+  const edited = editedNetwork || editedRoute || editedOwner || editedGroup
+  const unsavedEdit = editedGroup ? groupEditDirty(edit, editedGroup) : editedNetwork ? networkEditDirty(edit, editedNetwork)
     : editedRoute ? routeEditDirty(edit, editedRoute)
       : editedOwner ? ownerEditDirty(edit, editedOwner) : false
 
@@ -225,7 +245,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   // `replace` swaps the current step in the browser history instead of adding one
   const navigate = useCallback((patch, { replace = false } = {}) => {
     setNav((prev) => {
-      const next = { ...prev, point: null, route: null, variant: null, network: null, ...patch }
+      const next = { ...prev, point: null, route: null, variant: null, network: null, group: null, ...patch }
       const search = buildSearch(next)
       if (search !== window.location.search) window.history[replace ? 'replaceState' : 'pushState'](null, '', search)
       return next
@@ -243,7 +263,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0
-  }, [areaId, ownerId, mode, nav.point, nav.route, nav.network, edit?.kind, edit?.id])
+  }, [areaId, ownerId, mode, nav.point, nav.route, nav.network, nav.group, edit?.kind, edit?.id])
 
   useEffect(() => () => clearTimeout(toastTimer.current), [])
 
@@ -302,8 +322,13 @@ export default function AdminApp({ userEmail, onSignOut }) {
     navigate({ mode: 'stinettverk', network: id })
   }, [navigate])
 
-  const { closeTop, clickPoint, clickOwner, clickRoute, clickNetwork } = useMapClicks({
-    nav, ownerId, setOwnerId, navigate, selectPoint, selectOwner, selectRoute, selectNetwork,
+  const selectGroup = useCallback((id) => {
+    setOwnerId(null)
+    navigate({ mode: 'vedlikehold', group: id })
+  }, [navigate])
+
+  const { closeTop, clickPoint, clickOwner, clickRoute, clickNetwork, clickGroup } = useMapClicks({
+    nav, ownerId, setOwnerId, navigate, selectPoint, selectOwner, selectRoute, selectNetwork, selectGroup,
   })
 
   const toggleEntry = useCallback((key) => setEntryId((prev) => (prev === key ? null : key)), [])
@@ -416,12 +441,23 @@ export default function AdminApp({ userEmail, onSignOut }) {
     startEdit(tool, n.id, draft, { placing: tool === 'network-path' || picksStretch({ kind: tool, draft }) })
   }
 
-  // `target` is the network, route or eiendom. `to` is { tool, whole, part } or { tool, id }, { mode } for another of
+  const newGroup = () => {
+    setOwnerId(null)
+    startEdit('group', null, newGroupDraft(groups))
+  }
+
+  const openGroupTool = (g, tool, options) => {
+    const draft = groupToolDraft(tool, g, options)
+    startEdit(tool, g.id, draft, { placing: draft.scope === 'stretch' })
+  }
+
+  // `target` is the network, route, eiendom or group. `to` is { tool, whole, part } or { tool, id }, { mode } for another of
   // the main tabs, or {} to close the editor; { cancel } when the change is to be thrown away
   const goToTool = (target, to) => {
     if (to.tool && target) {
       if (to.tool.startsWith('route')) openRouteTool(target, to.tool, to.id)
       else if (to.tool.startsWith('owner') || to.tool === 'parcel') openOwnerTool(target, to.tool, to.id)
+      else if (to.tool.startsWith('group')) openGroupTool(target, to.tool, to)
       else openNetworkTool(target, to.tool, to)
     } else {
       cancelEdit()
@@ -432,7 +468,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   // Leaving a tool with something unsaved keeps it open with `leaveTo` set, which shows UnsavedDialog
   const leaveTool = (to) => {
     if (unsavedEdit) setEdit((prev) => prev && { ...prev, leaveTo: to })
-    else goToTool(editedNetwork || editedRoute || editedOwner, to)
+    else goToTool(edited, to)
   }
 
   const changeMode = (next) => {
@@ -490,6 +526,25 @@ export default function AdminApp({ userEmail, onSignOut }) {
   })
   const handleParcelClick = useCallback((id) => parcelClickRef.current?.(id), [])
 
+  // A path tapped in Vedlikeholdsansvar: given to the group being edited, else its group is opened. `id` is the
+  // group that has it.
+  const groupPathClickRef = useRef(null)
+  useEffect(() => {
+    groupPathClickRef.current = (networkId, part, id) => {
+      if (saving) return
+      if (edit?.kind === 'group-paths') updateDraft(tapPath(edit.draft, networks.find((n) => n.id === networkId), part))
+      else if (edit) return
+      else if (id) clickGroup(id)
+      else if (nav.group) closeTop()
+      else flash('Ingen gruppe har ansvar for denne stien')
+    }
+  })
+  const handleGroupPathClick = useCallback((...click) => groupPathClickRef.current?.(...click), [])
+  const changeGroupDraft = (patch) => {
+    updateDraft(patch)
+    if (patch.scope) setPlacing(patch.scope === 'stretch')
+  }
+
   // The editor drags the stretches' lines; the styles stay with them
   const handleNetworkVertexMove = useCallback((from, to) => {
     setEdit((prev) => {
@@ -512,7 +567,13 @@ export default function AdminApp({ userEmail, onSignOut }) {
     })
   }, [])
 
-  const handlePlace = useCallback((ll) => {
+  const handlePlace = useCallback((ll, mPerPx) => {
+    if (edit?.kind === 'group-paths') {
+      const { error, ...patch } = tapStretch(edit.draft, networks, ll, mPerPx)
+      if (error) flash(error)
+      else updateDraft(patch)
+      return
+    }
     // Marking a stretch: two clicks on the network, its start and its end
     if (edit && picksStretch(edit)) {
       const target = networks.find((n) => n.id === edit.id)
@@ -661,7 +722,8 @@ export default function AdminApp({ userEmail, onSignOut }) {
     const missing = isOwnerEdit(edit) ? missingOwnerEditFields(edit)
       : isRouteEdit(edit) ? missingRouteEditFields(edit, editedRoute)
         : isNetworkEdit(edit) ? missingNetworkFields(edit)
-          : missingFields(edit)
+          : isGroupEdit(edit) ? missingGroupFields(edit)
+            : missingFields(edit)
     if (missing.length) {
       setTried(true)
       return
@@ -731,11 +793,26 @@ export default function AdminApp({ userEmail, onSignOut }) {
         flash('Ny rute opprettet')
       } else if (isNetworkEdit(edit) && edit.id) {
         const message = await saveNetworkTool(networks.find((n) => n.id === edit.id), edit)
+        void refreshGroups() // their paths may have moved
         // The editor stays open, on the tool asked for or a fresh go at the same one
         const fresh = (await refreshNetworks())?.find((n) => n.id === edit.id)
         const { color, kind } = edit.draft
         goToTool(fresh, edit.leaveTo || { tool: edit.kind, whole: edit.draft.whole, part: edit.draft.part, style: color && kind ? { color, kind } : undefined })
         flash(message)
+        return
+      } else if (editedGroup) {
+        if (edit.kind === 'group-paths') await saveGroupPaths(editedGroup, edit.draft.stretches)
+        else await saveGroup(editedGroup, edit.draft)
+        const fresh = (await refreshGroups())?.find((g) => g.id === edit.id)
+        goToTool(fresh, edit.leaveTo || { tool: edit.kind, scope: edit.draft.scope })
+        flash(edit.kind === 'group-paths' ? 'Stiene er lagret' : 'Gruppa er oppdatert')
+        return
+      } else if (edit.kind === 'group') {
+        const id = await saveGroup(null, edit.draft)
+        const fresh = (await refreshGroups())?.find((g) => g.id === id)
+        selectGroup(id)
+        goToTool(fresh, { tool: 'group-paths' })
+        flash('Gruppa er opprettet – trykk på stiene den har ansvar for')
         return
       } else if (edit.kind === 'network') {
         const draft = { ...edit.draft, hub: edit.draft.hub || nearestArea(areas, edit.draft.points[0]) || '' }
@@ -801,6 +878,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
         return
       } else if (edit.kind === 'network-part') {
         await removePart(editedNetwork, edit.draft.part, snapM)
+        void refreshGroups()
         const fresh = (await refreshNetworks())?.find((n) => n.id === edit.id)
         goToTool(fresh, { tool: 'network-part' })
         flash('Stien er fjernet')
@@ -809,7 +887,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
         await deleteNetwork(networks.find((n) => n.id === edit.id))
         navigate({ mode: 'stinettverk' })
         flash('Stinettverket er slettet')
-        await refreshNetworks()
+        await Promise.all([refreshNetworks(), refreshGroups()])
+      } else if (edit.kind === 'group') {
+        await deleteGroup(editedGroup)
+        navigate({ mode: 'vedlikehold' })
+        flash('Gruppa er slettet')
+        await refreshGroups()
       } else {
         await deleteParcel({ id: edit.id })
         const fresh = ownerWithParcels(await refreshOwners(), editedOwner.id)
@@ -832,7 +915,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
   const drawCount = drawing ? edit.draft.points.length : 0
   const blockedDeleteCount = edit?.kind === 'area' && edit.id ? entries.filter((e) => e.area === edit.id).length : 0
 
-  const editorTexts = editedRoute ? routeTexts : editedOwner ? ownerTexts : networkTexts
+  const editorTexts = editedRoute ? routeTexts : editedOwner ? ownerTexts : editedGroup ? groupTexts : networkTexts
 
   const renderAside = () => {
     if (edit) {
@@ -854,6 +937,18 @@ export default function AdminApp({ userEmail, onSignOut }) {
         />
       ) : isOwnerEdit(edit) ? (
         <NewOwnerForm edit={edit} areas={areas} tried={tried} onCancel={cancelEdit} onChange={updateDraft} />
+      ) : isGroupEdit(edit) ? (
+        <GroupEditorForm
+          edit={edit}
+          group={editedGroup}
+          groups={groups}
+          tried={tried}
+          saving={saving}
+          onLeave={leaveTool}
+          onCancel={cancelEdit}
+          onChange={changeGroupDraft}
+          onUndo={() => updateDraft(undoPaths(edit.draft))}
+        />
       ) : isNetworkEdit(edit) ? (
         <NetworkEditForm
           edit={edit}
@@ -1036,6 +1131,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
       return <RouteList routes={routes} areas={areas} entries={entries} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} onNewRoute={newRoute} />
     }
 
+    if (mode === 'vedlikehold') {
+      return group
+        ? <GroupDetail group={group} networks={networks} onBack={() => navigate({ mode: 'vedlikehold' })} onEdit={() => openGroupTool(group, GROUP_TOOLS[0].kind)} />
+        : <GroupList groups={groups} networks={networks} loading={groupsLoading} error={groupsError} query={groupQuery} onQuery={setGroupQuery} onSelect={selectGroup} onNewGroup={newGroup} />
+    }
+
     if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} query={ownerQuery} onQuery={setOwnerQuery} onSelect={selectOwner} onNewOwner={newOwner} />
 
     if (area) {
@@ -1071,10 +1172,8 @@ export default function AdminApp({ userEmail, onSignOut }) {
   return (
     <div className={`wl-app wl-mode-${mode}`}>
       <SiteHeader badge="Adminmodus" modes={MODES} mode={worklogMode ? null : mode} onMode={changeMode}>
-        {!isMobile && <span className="wl-mono">{userEmail}</span>}
-        {worklogMode
-          ? <span className="wl-mono">Arbeidslogg</span>
-          : !isMobile && <a href="?modus=arbeidslogg" className="wl-header-link" onClick={(event) => { event.preventDefault(); changeMode('arbeidslogg') }}>Arbeidslogg</a>}
+        {!isMobile && <span className="wl-mono wl-header-email">{userEmail}</span>}
+        {worklogMode && <span className="wl-mono">Arbeidslogg</span>}
         <a href="/" className="wl-header-link">Se nettside</a>
         <button type="button" className="wl-btn small" onClick={onSignOut}>Logg ut</button>
       </SiteHeader>
@@ -1103,6 +1202,19 @@ export default function AdminApp({ userEmail, onSignOut }) {
               />
             ) : isOwnerEdit(edit) ? (
               <NewOwnerFooter edit={edit} tried={tried} saving={saving} saveError={saveError} onSave={handleSave} onCancel={cancelEdit} />
+            ) : isGroupEdit(edit) ? (
+              <GroupEditorFooter
+                edit={edit}
+                group={editedGroup}
+                tried={tried}
+                saving={saving}
+                confirmDelete={confirmDelete}
+                saveError={saveError}
+                onSave={handleSave}
+                onDelete={handleDelete}
+                onCancel={cancelEdit}
+                onLeave={leaveTool}
+              />
             ) : isNetworkEdit(edit) ? (
               <NetworkEditFooter
                 edit={edit}
@@ -1165,6 +1277,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           owners={ownerViews}
           routes={mode === 'ruter' ? shownRoutes : routes}
           networks={networks}
+          groups={groups}
           layers={layers}
           areaId={areaId}
           entryId={worklogMode ? entryId : nav.point}
@@ -1172,6 +1285,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           routeId={nav.route}
           variantId={nav.variant}
           networkId={nav.network}
+          groupId={nav.group}
           filter={filter}
           edit={edit}
           drawGeom={drawGeom}
@@ -1188,6 +1302,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
           onNetworkClick={clickNetwork}
           onPartClick={handlePartClick}
           onParcelClick={handleParcelClick}
+          onGroupPathClick={handleGroupPathClick}
           onNetworkVertexMove={handleNetworkVertexMove}
           onNetworkVertexInsert={handleNetworkVertexInsert}
           onPlace={handlePlace}
@@ -1211,11 +1326,12 @@ export default function AdminApp({ userEmail, onSignOut }) {
               hasOwners={owners.length > 0}
               mode={mode}
               routeOpen={mode === 'ruter' && Boolean(nav.route)}
+              groups={groups}
             />
           ) : (
             <>
               <div className="wl-map-overlay-left">
-                <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} routeOpen={mode === 'ruter' && Boolean(nav.route)} />
+                <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} routeOpen={mode === 'ruter' && Boolean(nav.route)} groups={groups} />
               </div>
               <MapLayerChips layers={layers} usedTypes={usedTypes} onToggle={toggleLayer} onToggleKind={toggleKind} onShowAllKinds={showAllKinds} keys={LAYER_KEYS[mode]} />
               {mode === 'finnes' && !edit && <MapAreaFilter areas={areas} value={infoAreas} onChange={setInfoAreas} />}
@@ -1227,6 +1343,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
               {(mode === 'finnes' || worklogMode) && <button type="button" className="wl-map-btn dark" onClick={newEntry}>+ Nytt punkt</button>}
               {mode === 'ruter' && <button type="button" className="wl-map-btn" onClick={newRoute}>+ Ny turrute</button>}
               {mode === 'stinettverk' && <button type="button" className="wl-map-btn" onClick={newNetwork}>+ Nytt stinettverk</button>}
+              {mode === 'vedlikehold' && !groupsError && <button type="button" className="wl-map-btn" onClick={newGroup}>+ Ny gruppe</button>}
               {worklogMode && <button type="button" className="wl-map-btn" onClick={newArea}>+ Nytt område</button>}
               {(worklogMode || mode === 'grunneiere') && <button type="button" className="wl-map-btn" onClick={newOwner}>+ Ny eiendom</button>}
             </div>
@@ -1248,6 +1365,13 @@ export default function AdminApp({ userEmail, onSignOut }) {
               {placing && drawCount > 0 && <button type="button" onClick={undoPoint}>Angre siste</button>}
               {placing && drawCount >= GEOM_MIN[drawGeom] && <button type="button" onClick={finishDrawing}>Fullfør</button>}
               {!placing && <button type="button" onClick={restartDrawing}>{drawCount ? 'Tegn på nytt' : 'Tegn i kartet'}</button>}
+            </div>
+          ) : edit?.kind === 'group-paths' ? (
+            <div className="wl-place-banner active">
+              <span>{edit.draft.scope === 'network' ? 'Trykk på et stinettverk'
+                : edit.draft.scope === 'part' ? 'Trykk på stiene gruppa har ansvar for'
+                : edit.draft.from ? 'Trykk der strekningen slutter' : 'Trykk der strekningen starter'}</span>
+              {(edit.draft.from || edit.draft.history.length > 0) && <button type="button" onClick={() => updateDraft(undoPaths(edit.draft))}>Angre siste</button>}
             </div>
           ) : edit?.kind === 'network-shape' ? (
             <div className="wl-place-banner active">
@@ -1278,7 +1402,7 @@ export default function AdminApp({ userEmail, onSignOut }) {
             <div className="wl-place-banner active">
               <span>Trykk på en teig for å endre den</span>
             </div>
-          ) : edit && !isOwnerEdit(edit) && !isNetworkEdit(edit) && !isRouteEdit(edit) && (
+          ) : edit && !isOwnerEdit(edit) && !isNetworkEdit(edit) && !isRouteEdit(edit) && !isGroupEdit(edit) && (
             <div className={`wl-place-banner ${placing ? 'active' : ''}`}>
               <span>{placing ? `Klikk i kartet for å plassere ${placeName}` : `Dra markøren for å justere ${placeName}`}</span>
               <button type="button" onClick={() => setPlacing((p) => !p)}>{placing ? 'Avbryt' : 'Plasser på nytt'}</button>
@@ -1293,13 +1417,13 @@ export default function AdminApp({ userEmail, onSignOut }) {
         <UnsavedDialog
           text={editorTexts.UNSAVED[edit.kind]}
           saveLabel={editorTexts.SAVE_LABELS[edit.kind]}
-          missing={editedRoute ? missingRouteEditFields(edit, editedRoute) : editedOwner ? missingOwnerEditFields(edit) : missingNetworkFields(edit)}
+          missing={editedRoute ? missingRouteEditFields(edit, editedRoute) : editedOwner ? missingOwnerEditFields(edit) : editedGroup ? missingGroupFields(edit) : missingNetworkFields(edit)}
           cancelling={Boolean(edit.leaveTo.cancel)}
           saving={saving}
           saveError={saveError}
           onSave={handleSave}
           onStay={() => setEdit((prev) => prev && { ...prev, leaveTo: null })}
-          onDiscard={() => goToTool(editedNetwork || editedRoute || editedOwner, edit.leaveTo)}
+          onDiscard={() => goToTool(edited, edit.leaveTo)}
         />
       )}
     </div>

@@ -11,6 +11,7 @@ export const DEFAULT_LAYERS = {
   finnes: { kinds: ALL_KINDS, owners: false, routes: false, trails: false, work: false },
   ruter: { kinds: [], owners: false, routes: true, trails: false, work: false },
   grunneiere: { kinds: [], owners: true, routes: false, trails: false, work: false },
+  vedlikehold: { kinds: [], owners: false, routes: false, trails: false, work: false },
   arbeidslogg: { kinds: ALL_KINDS, owners: true, routes: false, trails: false, work: true },
 }
 
@@ -20,6 +21,8 @@ export const LAYER_KEYS = {
   finnes: ['kinds', 'trails', 'owners', 'routes'],
   ruter: ['kinds', 'trails', 'owners', 'routes'],
   grunneiere: ['kinds', 'trails', 'owners', 'routes'],
+  // Its paths are always drawn, coloured by who looks after them
+  vedlikehold: ['kinds', 'owners', 'routes'],
   arbeidslogg: ['work', 'owners', 'routes'],
 }
 

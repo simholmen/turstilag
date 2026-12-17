@@ -1963,6 +1963,103 @@ textarea.wl-input {
   box-shadow: 0 0 0 1px var(--line-strong);
 }
 
+/* The colour chosen among the swatches */
+.wl-color-swatch.on {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+
+/* === Vedlikeholdsansvar === */
+
+/* Admin's fifth tab leaves less room in the header: the e-mail goes first, then the tabs tighten */
+@media (max-width: 1260px) {
+  .wl-header-email {
+    display: none;
+  }
+}
+
+@media (min-width: 820px) and (max-width: 1100px) {
+  .wl-header:has(.wl-mode-tab:nth-child(5)) .wl-mode-tab {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+
+  .wl-header:has(.wl-mode-tab:nth-child(5)) .wl-admin-badge {
+    display: none;
+  }
+}
+
+@media (min-width: 820px) and (max-width: 930px) {
+  .wl-header:has(.wl-mode-tab:nth-child(5)) .wl-mode-tab {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+
+  .wl-header:has(.wl-mode-tab:nth-child(5)) .wl-mode-tab .wl-ico {
+    display: none;
+  }
+}
+
+@media (max-width: 819px) {
+  .wl-mode-tabs:has(.wl-mode-tab:nth-child(5)) {
+    max-width: 640px;
+  }
+}
+
+/* On phones the five tabs take two rows, rather than hide the last one off the edge */
+@media (max-width: 560px) {
+  .wl-mode-tabs:has(.wl-mode-tab:nth-child(5)) {
+    flex-wrap: wrap;
+    border-radius: 22px;
+  }
+}
+
+.wl-group-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wl-group-member {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.wl-group-member-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* A long e-mail address is cut rather than wider than the panel */
+.wl-group-member-links > a {
+  max-width: 100%;
+  text-decoration: none;
+}
+
+.wl-group-member-links > a > span:last-child:not(.wl-ico) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wl-group-place {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.wl-list-row.wl-group-none {
+  cursor: default;
+  color: var(--ink-2);
+}
+
+.wl-group-total {
+  margin: 0;
+}
+
 .wl-place-row {
   display: flex;
   align-items: center;
@@ -3287,6 +3384,7 @@ textarea.wl-input {
   .wl-mode-stinettverk .wl-map,
   .wl-mode-finnes .wl-map,
   .wl-mode-ruter .wl-map,
+  .wl-mode-vedlikehold .wl-map,
   .wl-mode-grunneiere .wl-map {
     flex: 0 0 clamp(220px, 40vh, 420px);
   }

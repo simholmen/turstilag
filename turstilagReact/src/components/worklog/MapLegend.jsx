@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { SUBTYPES, TYPES } from '../../models/worklog'
 import { DIFFICULTY, stretchStyle } from '../../models/routes'
 import { LINE_COLORS, LINE_KINDS, TRAIL_COLOR } from '../../models/networks'
+import { UNASSIGNED_COLOR } from '../../models/maintenance'
 import { LineSwatch } from '../networks/StylePicker'
 import KindSquare from '../info/KindSquare'
 import OwnerSymbol from './OwnerSymbol'
@@ -34,7 +35,7 @@ function StretchSwatch({ subtypes, detailed }) {
 // between the Arbeidslogg legend (circles, area counts) and the sign-symbol modes, where the listed
 // kinds follow the map's kind toggles. `hideKinds` leaves the kinds out where their toggles already
 // show each kind's symbol (the mobile filter menu).
-export function LegendRows({ usedTypes, layers, hasOwners = false, mode = 'arbeidslogg', routeOpen = false, hideKinds = false }) {
+export function LegendRows({ usedTypes, layers, hasOwners = false, mode = 'arbeidslogg', routeOpen = false, hideKinds = false, groups = [] }) {
   const worklog = mode === 'arbeidslogg'
   const shownKinds = hideKinds ? [] : worklog ? (layers.work ? Object.keys(TYPES) : []) : layers.kinds
   const types = shownKinds.filter((t) => t !== 'annet' || usedTypes.has('annet'))
@@ -54,6 +55,11 @@ export function LegendRows({ usedTypes, layers, hasOwners = false, mode = 'arbei
         </div>
       ))}
       {worklog && layers.work && <div className="wl-legend-row wl-legend-area"><span className="wl-count-badge">5</span>Turområde · antall</div>}
+      {mode === 'vedlikehold' && [...groups, { id: 'none', name: 'Uten gruppe', color: UNASSIGNED_COLOR }].map((g, i) => (
+        <div key={g.id} className={`wl-legend-row ${i === 0 && types.length ? 'wl-legend-area' : ''}`}>
+          <span className="wl-legend-line wl-legend-colour" style={{ background: g.color }} />{g.name}
+        </div>
+      ))}
       {showTrails && (
         <>
           {/* Stinettverk explains the line types, in a neutral colour, and then what each colour means;
