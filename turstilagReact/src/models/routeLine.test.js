@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest'
-import { canPickStart, directionArrows, lineKm, restartRoute, stretchesInTheWay } from './routeLine'
+import { describe, expect, it, vi } from 'vitest'
+
+vi.mock('../lib/supabase', () => ({ supabase: {} }))
+
+const { canPickStart, directionArrows, lineKm, restartRoute, stretchesInTheWay } = await import('./routeLine')
 
 // A square of about 550 m a side, walked north first
 const A = [58.77, 5.85]

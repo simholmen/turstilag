@@ -7,6 +7,47 @@ Oversikt over det viktigste som er gjort, nyeste først. Det som gjenstår, ligg
 
 Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 
+Ingenting ennå.
+
+## Sjekkliste for produksjon
+
+Gjelder v1.1.0. Tøm den når utgivelsen er ferdig, utenom «Besøksstatistikk» hvis den ikke er slått på.
+
+**Migreringer som må kjøres:**
+
+| Migrering | Hva den gjør | Kan angres? |
+| --- | --- | --- |
+| `20261215120000_stinettverk_beitefarger.sql` | Tillater lilla og grå. Gjør alle røde stier blå og alle mørkeblå lilla. | Nei, det lagres ikke hvilke stier som var røde |
+| `20261216120000_kvisting_undertype.sql` | Tillater undertypen «Kvisting» på stiforbedringer. Endrer ingen data. | Ja, men punkter som har fått «Kvisting», må først få en annen undertype |
+| `20261217120000_vedlikeholdsansvar.sql` | Nye tabeller for vedlikeholdsgrupper og stiene deres. Navn, telefon og e-post kan bare leses av admin. Endrer ingen data som finnes fra før. | Ja, men da blir gruppene borte |
+
+**Rekkefølge** (kommandoene kjøres i `turstilagReact`):
+
+- [ ] Noen som er kjent i området, er klar til å gå over fargene. Alle stier som var røde eller blå, vises
+      som «Ikke storfe» med en gang.
+- [ ] Ta en kopi av dataene i produksjon: `npm run local:data`, og kopier `local-dev/data/prod-data.sql` til
+      et trygt sted. Filen inneholder persondata og skal ikke i git. Kommandoen bytter også ut de lokale testdataene.
+- [ ] Se hva som blir kjørt: `npx supabase db push --dry-run`. Det skal bare være migreringene i tabellen.
+- [ ] Kjør migreringene: `npm run db:push`
+- [ ] Slå sammen `develop` til `main` rett etterpå. Til den nye siden er ute, vises de lilla stiene som røde.
+- [ ] Sjekk på nettsiden at Edlandsfjellet har blå og lilla stier, og at tegnforklaringen har fire farger.
+- [ ] Bytt undertype på «Stirydding i Hålandsskogen» fra Grus til Kvisting i admin.
+- [ ] Sjekk at fanen «Vedlikeholdsansvar» åpnes i admin, og legg inn gruppene der.
+
+**Besøksstatistikk** (valgfritt, kan slås på når som helst etter utgivelsen). Uten nøkkelen lastes og sendes ingenting.
+
+- [ ] Avklar om statistikken krever samtykke: ekomloven § 3-15 og veiledningen fra Nkom og Datatilsynet.
+- [ ] Opprett et PostHog-prosjekt med lagring i **EU**.
+- [ ] Slå på «Cookieless server hash mode» under Project settings > Web analytics. Uten den kastes alle tallene.
+- [ ] Legg prosjektnøkkelen i Vercel som `VITE_POSTHOG_KEY`, bare for **Production**, og bygg siden på nytt.
+- [ ] Sjekk at besøk dukker opp i PostHog, og at teksten «Vi teller besøk» står nederst i listene.
+
+## Ute nå
+
+Det som ligger på `main`, sist oppdatert 17. desember 2026.
+
+### v1.1.0 – 17. desember 2026
+
 **For alle**
 
 - Hva finnes: seksjonene (Krysningspunkter, Benker osv.) er lukket fra start. De du åpner, står åpne
@@ -94,40 +135,6 @@ Ferdig og samlet på `develop`, men **ikke ute hos brukerne ennå**.
 - Besøksstatistikk med PostHog, uten informasjonskapsler. Av til noen legger inn nøkkelen, se sjekklisten
   ([#46](https://github.com/simholmen/turstilag/issues/46))
 - Lokalt vises tegnede testbilder i stedet for bildene som bare ligger i produksjon
-
-### Sjekkliste for produksjon
-
-**Migreringer som må kjøres:**
-
-| Migrering | Hva den gjør | Kan angres? |
-| --- | --- | --- |
-| `20261215120000_stinettverk_beitefarger.sql` | Tillater lilla og grå. Gjør alle røde stier blå og alle mørkeblå lilla. | Nei, det lagres ikke hvilke stier som var røde |
-| `20261216120000_kvisting_undertype.sql` | Tillater undertypen «Kvisting» på stiforbedringer. Endrer ingen data. | Ja, men punkter som har fått «Kvisting», må først få en annen undertype |
-| `20261217120000_vedlikeholdsansvar.sql` | Nye tabeller for vedlikeholdsgrupper og stiene deres. Navn, telefon og e-post kan bare leses av admin. Endrer ingen data som finnes fra før. | Ja, men da blir gruppene borte |
-
-**Rekkefølge** (kommandoene kjøres i `turstilagReact`):
-
-- [ ] Noen som er kjent i området, er klar til å gå over fargene. Alle stier som var røde eller blå, vises
-      som «Ikke storfe» med en gang.
-- [ ] Ta en kopi av dataene i produksjon: `npm run local:data`, og kopier `local-dev/data/prod-data.sql` til
-      et trygt sted. Filen inneholder persondata og skal ikke i git.
-- [ ] Se hva som blir kjørt: `npx supabase db push --dry-run`. Det skal bare være migreringene i tabellen.
-- [ ] Kjør migreringene: `npm run db:push`
-- [ ] Slå sammen `develop` til `main` rett etterpå. Til den nye siden er ute, vises de lilla stiene som røde.
-- [ ] Sjekk på nettsiden at Edlandsfjellet har blå og lilla stier, og at tegnforklaringen har fire farger.
-- [ ] Bytt undertype på «Stirydding i Hålandsskogen» fra Grus til Kvisting i admin.
-
-**Besøksstatistikk** (valgfritt, kan slås på når som helst etter utgivelsen). Uten nøkkelen lastes og sendes ingenting.
-
-- [ ] Avklar om statistikken krever samtykke: ekomloven § 3-15 og veiledningen fra Nkom og Datatilsynet.
-- [ ] Opprett et PostHog-prosjekt med lagring i **EU**.
-- [ ] Slå på «Cookieless server hash mode» under Project settings > Web analytics. Uten den kastes alle tallene.
-- [ ] Legg prosjektnøkkelen i Vercel som `VITE_POSTHOG_KEY`, bare for **Production**, og bygg siden på nytt.
-- [ ] Sjekk at besøk dukker opp i PostHog, og at teksten «Vi teller besøk» står nederst i listene.
-
-## Ute nå
-
-Det som ligger på `main`, sist oppdatert 1. desember 2026.
 
 ### November 2026
 
