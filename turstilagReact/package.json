@@ -19,12 +19,13 @@
     "local:stop": "docker compose down && supabase stop",
     "local:logs": "docker compose logs -f web",
     "local:admin": "node local-dev/create-admin.mjs",
-    "local:data": "powershell -ExecutionPolicy Bypass -File local-dev/pull-prod-data.ps1"
+    "local:data": "node local-dev/pull-prod-data.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.89.0",
     "leaflet": "^1.9.4",
     "lucide-static": "^1.48.0",
+    "posthog-js": "^1.463.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-easy-crop": "^6.2.3",

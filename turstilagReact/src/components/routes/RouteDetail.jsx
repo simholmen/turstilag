@@ -1,13 +1,13 @@
 import { imageUrl } from '../../lib/images'
 import { fmtKm } from '../../models/worklog'
-import { DIFFICULTY, buildAlong, fmtTime, routeVariant } from '../../models/routes'
+import { DIFFICULTY, buildAlong, routeVariant, startParking } from '../../models/routes'
 import KindSquare from '../info/KindSquare'
 import AlongStrip from './AlongStrip'
 import pencil from 'lucide-static/icons/pencil.svg?raw'
 
 const PENCIL = pencil.slice(pencil.indexOf('<svg'))
 
-// Which way to walk it, for a route with variants: each with its length and time, the chosen one marked
+// Which way to walk it, for a route with variants: each with its length, the chosen one marked
 function VariantChooser({ route, variantId, onSelect }) {
   return (
     <div className="wl-variants" role="radiogroup" aria-label="Velg variant">
@@ -29,7 +29,7 @@ function VariantChooser({ route, variantId, onSelect }) {
               <span className="wl-entry-title">{v.name}</span>
               {on && v.desc && <span className="wl-variant-desc">{v.desc}</span>}
             </span>
-            <span className="wl-mono wl-variant-stats">{fmtKm(v.km)} km · {fmtTime(v.km, v.climb || route.climb)}</span>
+            <span className="wl-mono wl-variant-stats">{fmtKm(v.walkKm)} km</span>
           </button>
         )
       })}
@@ -38,11 +38,14 @@ function VariantChooser({ route, variantId, onSelect }) {
 }
 
 // Route detail (design 2b): stats, the "Langs ruta" strip, and everything along the route in km
-// order — all for the chosen variant (`variantId`, null for Standard). `onEditRoute` is admin-only.
-// `admin` is the admin's stretches-and-variants section, shown under the variant chooser
-export default function RouteDetail({ route: wholeRoute, variantId, onSelectVariant, owners, onBack, onSelectPoint, onSelectOwner, onEditRoute, admin }) {
+// order — all for the chosen variant (`variantId`, null for Standard). `onEditRoute` (admin)
+// opens the editor, where every change to the route is made.
+export default function RouteDetail({ route: wholeRoute, variantId, onSelectVariant, entries, owners, onBack, onSelectPoint, onSelectOwner, onEditRoute }) {
   const route = routeVariant(wholeRoute, variantId)
   const along = buildAlong(route)
+  const start = startParking(route, entries)
+  // Says why the length is more than «Langs ruta» goes to, when the difference shows
+  const wayBack = route.walkKm - route.km < 0.1 ? null : route.shape === 'turretur' ? 'fram og tilbake' : 'med veien tilbake'
   const routeOwners = owners.filter((o) => route.ownerIds.includes(o.id))
 
   return (
@@ -64,10 +67,11 @@ export default function RouteDetail({ route: wholeRoute, variantId, onSelectVari
         </div>
       </div>
 
-      <div className="wl-stats wl-stats-3">
-        <div><span className="wl-label">Lengde</span><strong>{fmtKm(route.km)} km</strong></div>
-        <div><span className="wl-label">Tid</span><strong>{fmtTime(route.km, route.climb)}</strong></div>
-        <div><span className="wl-label">Stigning</span><strong>{route.climb || '—'}</strong></div>
+      <div className="wl-stats wl-stats-1">
+        <div><span className="wl-label">Lengde</span><strong>{fmtKm(route.walkKm)} km{wayBack && <span className="wl-hint"> {wayBack}</span>}</strong></div>
+        {start && (
+          <div><span className="wl-label">Start</span><button type="button" className="wl-fact-link" onClick={() => onSelectPoint(start.key)}>{start.title}</button></div>
+        )}
       </div>
 
       {wholeRoute.variants.length > 1 && (
@@ -80,29 +84,9 @@ export default function RouteDetail({ route: wholeRoute, variantId, onSelectVari
         </>
       )}
 
-      {admin}
-
       {route.desc && <p className="wl-area-desc">{route.desc}</p>}
 
       <AlongStrip route={route} along={along} />
-
-      <div className="wl-heading wl-subheading">
-        <h2 className="wl-h2">Underveis</h2>
-        {route.direction && <span className="wl-mono">{route.direction}</span>}
-      </div>
-      <div className="wl-list wl-underveis">
-        {along.map((a) => (
-          <button key={a.key} type="button" className="wl-underveis-row" onClick={() => onSelectPoint(a.key)}>
-            <span className="wl-mono wl-underveis-km">{a.kmTo != null ? `${fmtKm(a.km)}–${fmtKm(a.kmTo)}` : `km ${fmtKm(a.km)}`}</span>
-            <KindSquare type={a.kind} size={24} />
-            <span className="wl-area-row-main">
-              <span className="wl-entry-title">{a.title}</span>
-              <span className="wl-mono">{a.sub}</span>
-            </span>
-          </button>
-        ))}
-        {along.length === 0 && <p className="wl-empty">Ingen registrerte punkter langs ruta ennå.</p>}
-      </div>
 
       {routeOwners.length > 0 && (
         <>
@@ -122,6 +106,24 @@ export default function RouteDetail({ route: wholeRoute, variantId, onSelectVari
           </div>
         </>
       )}
+
+      <div className="wl-heading wl-subheading">
+        <h2 className="wl-h2">Underveis</h2>
+        {route.direction && <span className="wl-mono">{route.direction}</span>}
+      </div>
+      <div className="wl-list wl-underveis">
+        {along.map((a) => (
+          <button key={a.key} type="button" className="wl-underveis-row" onClick={() => onSelectPoint(a.key)}>
+            <span className="wl-mono wl-underveis-km">{a.kmTo != null ? `${fmtKm(a.km)}–${fmtKm(a.kmTo)}` : `km ${fmtKm(a.km)}`}</span>
+            <KindSquare type={a.kind} subtypes={a.subtypes} size={24} />
+            <span className="wl-area-row-main">
+              <span className="wl-entry-title">{a.title}</span>
+              <span className="wl-mono">{a.sub}</span>
+            </span>
+          </button>
+        ))}
+        {along.length === 0 && <p className="wl-empty">Ingen registrerte punkter langs ruta ennå.</p>}
+      </div>
     </>
   )
 }

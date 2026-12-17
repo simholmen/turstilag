@@ -1,5 +1,4 @@
 import { DIFFICULTY, buildStrip } from '../../models/routes'
-import { plural } from '../../models/owners'
 
 const Icon = ({ html }) => <span className="wl-ico" dangerouslySetInnerHTML={{ __html: html }} />
 
@@ -7,14 +6,11 @@ const Icon = ({ html }) => <span className="wl-ico" dangerouslySetInnerHTML={{ _
 // or solid for a bridge — the same pattern as on the map) and points as markers at their km.
 export default function AlongStrip({ route, along }) {
   const strip = buildStrip(route, along)
-  const passes = along.filter((a) => a.kind === 'gjerdeklyver').length
-  const facilitated = Math.round(route.features.filter((f) => f.kmFra != null).reduce((sum, f) => sum + f.lengthM, 0))
 
   return (
     <div className="wl-along">
       <div className="wl-along-head">
         <span className="wl-label">Langs ruta</span>
-        <span className="wl-mono">{plural(passes, 'krysningspunkt', 'krysningspunkter')} · {facilitated} m stiforbedring</span>
       </div>
       <div className="wl-along-scroll">
         <div className="wl-along-track">

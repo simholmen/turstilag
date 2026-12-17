@@ -1,8 +1,9 @@
 import { supabase } from '../lib/supabase'
 import { deleteImages } from '../lib/images'
-import { pointsToLineGeometry } from './geometry'
+import { distanceM, pointsToLineGeometry } from './geometry'
 import { START_SNAP_M, nearestOnNetwork } from './networks'
-import { TYPES, fmtKm, subtypesLabel } from './worklog'
+import { SAME_PLACE_M, lineKm, restartRoute, stemOf, stretchesInTheWay } from './routeLine'
+import { TYPES, fmtKm, pointIcon, subtypesLabel } from './worklog'
 
 export { pointsToLineGeometry }
 
@@ -36,16 +37,25 @@ export const STRETCH_STYLES = {
   trapp: [{ color: '#fff', weight: 9 }, { color: BRIDGE_COLOR, weight: 3 }, { color: '#3b3128', weight: 9, dashArray: '2 4' }],
   // A row of round links beside the path
   kjetting: [{ color: '#fff', weight: 7 }, { color: '#3b3f44', weight: 2 }, { color: '#3b3f44', weight: 5, dashArray: '0.1 7', lineCap: 'round' }],
-  // Grey stones with dark joints
-  naturstein: [{ color: '#6f6a62', weight: 9 }, { color: '#bdb7ab', weight: 6, dashArray: '6 3' }],
+  // Big grey stepping stones, each with a dark edge and a white rim
+  naturstein: [['#fff', 13], ['#55524c', 10.5], ['#a5a198', 7.5]].map(([color, weight]) => ({ color, weight, dashArray: '0.1 12', lineCap: 'round' })),
   // Short blue pipes across the path
   stikkror: [{ color: '#fff', weight: 7 }, { color: BRIDGE_COLOR, weight: 2 }, { color: '#3a7ca5', weight: 11, dashArray: '3 7' }],
   // Speckled grey, darker and rougher than steinstøv
   grus: [{ color: '#5c5c5a', weight: 9 }, { color: '#a7a7a3', weight: 6 }, { color: '#454543', weight: 2, dashArray: '0.1 5', lineCap: 'round' }],
-  // Broken warm brown chips
-  treflis: [{ color: '#5b3a1a', weight: 9 }, { color: '#a8743f', weight: 6, dashArray: '4 2' }],
+  // Short brown chips scattered on pale wood: a pale line splits the wide dashes into two rows, and a third
+  // row lies between them, half a step on
+  treflis: [
+    { color: '#fff', weight: 13 },
+    { color: '#ecd3aa', weight: 11 },
+    { color: '#7a4a1e', weight: 9, dashArray: '5 5' },
+    { color: '#ecd3aa', weight: 4.5 },
+    { color: '#7a4a1e', weight: 2.2, dashArray: '5 5', dashOffset: '5' },
+  ],
   // Smooth pale grey
   steinstov: [{ color: '#8c8a85', weight: 9 }, { color: '#dcd9d2', weight: 6 }],
+  // An open path between cut-back green
+  kvisting: [{ color: '#fff', weight: 13 }, { color: '#2f7d3b', weight: 11, dashArray: '4 1.5' }, { color: '#f4f1dc', weight: 4 }],
 }
 
 // `detailed` picks the per-subtype look. A line of another kind (annet) is drawn in its kind colour.
@@ -65,16 +75,6 @@ export const toLatLngLine = (geometry) => {
   if (geometry.type === 'LineString') return (geometry.coordinates || []).map(([lng, lat]) => [lat, lng])
   if (geometry.type === 'MultiLineString') return (geometry.coordinates?.[0] || []).map(([lng, lat]) => [lat, lng])
   return []
-}
-
-// Walking time: 4 km/h plus 10 min per 100 m of climb. `climb` is free text like '140 m'.
-export const fmtTime = (km, climb) => {
-  const ascent = parseInt(climb, 10) || 0
-  const minutes = Math.round(((km / 4) * 60 + ascent / 10) / 5) * 5
-  if (minutes < 60) return `ca. ${Math.max(minutes, 5)} min`
-  const h = Math.floor(minutes / 60)
-  const m = minutes % 60
-  return m ? `ca. ${h} t ${m}` : `ca. ${h} t`
 }
 
 const rowToFeature = (row) => ({
@@ -104,12 +104,11 @@ const rowToAlternative = (row) => ({
   detached: Boolean(row.detached),
 })
 
-// difficulty and climb are null/'' where the variant goes by the route's (see routeVariant)
+// difficulty is null where the variant goes by the route's (see routeVariant)
 const rowToVariant = (row, features = [], ownerIds = []) => ({
   id: String(row.id),
   name: row.name,
   difficulty: DIFFICULTY[row.difficulty] ? row.difficulty : null,
-  climb: row.climb || '',
   desc: row.description || '',
   sortOrder: row.sort_order || 0,
   km: row.km || 0,
@@ -121,10 +120,22 @@ const rowToVariant = (row, features = [], ownerIds = []) => ({
   skipped: row.skipped || 0,
 })
 
-const counts = (features) => ({
-  gjerdeCount: features.filter((f) => f.kind === 'gjerdeklyver').length,
-  stiforbedringCount: features.filter((f) => f.kind === 'stiforbedring').length,
-})
+const ON_LINE_M = 5
+
+// How far it is to walk. `km` is the length as drawn, which positions along the route go by. A tur-retur is
+// drawn one way and walked back again; a loop with a stem is walked back down the stem. Avstikkere on the
+// way back, already out and back in the line, are walked once.
+export const walkKm = ({ km, latLngs, alternativeIds = [] }, shape, alternatives = []) => {
+  if (latLngs.length < 2 || shape === 'ab') return km
+  const closed = distanceM(latLngs[0], latLngs[latLngs.length - 1]) <= SAME_PLACE_M
+  const avstikkere = alternatives.filter((a) => a.kind === 'avstikker' && alternativeIds.includes(a.id))
+  const onceKm = (list) => list.reduce((sum, a) => sum + 2 * a.km, 0)
+  if (shape === 'turretur') return closed ? km : 2 * km - onceKm(avstikkere)
+  const stem = stemOf(latLngs)
+  if (!stem) return km
+  const onStem = avstikkere.filter((a) => a.latLngs.length && nearestOnNetwork(a.latLngs[0], [stem])?.distM <= ON_LINE_M)
+  return km + Math.max(0, lineKm(stem) - onceKm(onStem))
+}
 
 const badgeOf = (difficulty, shape) => `${DIFFICULTY[difficulty].label} · ${SHAPES[shape]}`
 
@@ -137,13 +148,15 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
   const km = row.km || 0
   const latLngs = toLatLngLine(row.geometry)
   const standard = {
-    id: null, name: row.variant_name || STANDARD_VARIANT_NAME, difficulty, climb: row.climb || '', desc: '',
+    id: null, name: row.variant_name || STANDARD_VARIANT_NAME, difficulty, desc: '',
     sortOrder: -Infinity, km, latLngs, features, ownerIds, alternativeIds: [], skipped: 0,
   }
+  const alternatives = alternativeRows.map(rowToAlternative)
   const variants = [standard, ...variantRows
     .map((v) => rowToVariant(v, v.features, v.ownerIds))
     .sort((a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name, 'nb'))]
-  const kms = variants.map((v) => v.km)
+    .map((v) => ({ ...v, walkKm: walkKm(v, shape, alternatives) }))
+  const kms = variants.map((v) => v.walkKm)
   return {
     id: String(row.id),
     hubId: row.hub_id ? String(row.hub_id) : null,
@@ -152,18 +165,17 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
     images: row.images || [],
     difficulty,
     shape,
-    climb: row.climb || '',
     direction: row.direction || '',
     km,
+    walkKm: variants[0].walkKm,
     latLngs,
     badge: badgeOf(difficulty, shape),
     features,
     ownerIds,
-    ...counts(features),
     variantId: null,
     variantName: row.variant_name || '',
     variants,
-    alternatives: alternativeRows.map(rowToAlternative),
+    alternatives,
     kmRange: [Math.min(...kms), Math.max(...kms)],
     // Along any of its variants: which routes pass a point or a property
     anyFeatureKeys: [...new Set(variants.flatMap((v) => v.features.map((f) => f.key)))],
@@ -172,7 +184,7 @@ export const rowToRoute = (row, features = [], ownerIds = [], variantRows = [], 
   }
 }
 
-// The route as `variantId` walks it: its length, line, difficulty, climb and what lies along it. An
+// The route as `variantId` walks it: its length, line, difficulty and what lies along it. An
 // unknown or null id gives Standard, the route itself.
 export const routeVariant = (route, variantId) => {
   const v = variantId ? route.variants.find((x) => x.id === variantId) : null
@@ -182,13 +194,12 @@ export const routeVariant = (route, variantId) => {
     ...route,
     variantId: v.id,
     difficulty,
-    climb: v.climb || route.climb,
     km: v.km,
+    walkKm: v.walkKm,
     latLngs: v.latLngs,
     features: v.features,
     ownerIds: v.ownerIds,
     badge: badgeOf(difficulty, route.shape),
-    ...counts(v.features),
   }
 }
 
@@ -252,7 +263,7 @@ export const buildAlong = (route, features = route.features) => features
       kind: f.kind,
       subtypes: f.subtypes,
       color: t.color,
-      icon: t.icon,
+      icon: pointIcon(f.kind, f.subtypes),
       km,
       kmTo: span ? f.kmTil : null,
       title: f.title,
@@ -260,6 +271,14 @@ export const buildAlong = (route, features = route.features) => features
     }
   })
   .sort((a, b) => a.km - b.km)
+
+// Where the point `key` comes along the route as `route` walks it, with its neighbours (null at the ends).
+// Null when it doesn't lie along it.
+export const placeAlong = (route, key) => {
+  const along = buildAlong(route)
+  const i = along.findIndex((a) => a.key === key)
+  return i < 0 ? null : { number: i + 1, count: along.length, km: along[i].km, prev: along[i - 1] || null, next: along[i + 1] || null }
+}
 
 const pct = (km, total) => `${Math.min(100, Math.max(0, total ? (km / total) * 100 : 0))}%`
 
@@ -293,9 +312,9 @@ export const saveRoute = async (original, draft) => {
     difficulty: draft.difficulty,
     shape: draft.shape,
     hub_id: draft.hub ? Number(draft.hub) : null,
-    climb: draft.climb.trim() || null,
     direction: draft.direction.trim() || null,
-    geom: pointsToLineGeometry(draft.points),
+    // Left out when only the info is edited, so the line isn't rewritten
+    ...(draft.points ? { geom: pointsToLineGeometry(draft.points) } : {}),
     variant_name: draft.variantName?.trim() || null,
   }
 
@@ -311,6 +330,11 @@ export const saveRoute = async (original, draft) => {
   return original.id
 }
 
+export const saveRouteLine = async (route, points) => {
+  const { error } = await supabase.from('routes').update({ geom: pointsToLineGeometry(points) }).eq('id', route.id)
+  if (error) throw error
+}
+
 export const deleteRoute = async (route) => {
   const { error } = await supabase.from('routes').delete().eq('id', route.id)
   if (error) throw error
@@ -320,7 +344,7 @@ export const deleteRoute = async (route) => {
 export const missingRouteFields = (draft) => {
   const missing = []
   if (!draft.title.trim()) missing.push('navn')
-  if (!draft.points || draft.points.length < 2) missing.push('rute i kartet (minst 2 punkter)')
+  if (!draft.routeId && (!draft.points || draft.points.length < 2)) missing.push('rute i kartet (minst 2 punkter)')
   return missing
 }
 
@@ -353,7 +377,20 @@ export const alternativeName = (route, alt) => alt.label || `Strekning ${route.a
 // The variants (not Standard) that use a stretch
 export const variantsUsing = (route, alternativeId) => route.variants.filter((v) => v.id && v.alternativeIds.includes(alternativeId))
 
-export const missingAlternativeFields = (draft) => (draft.points.length < 2 ? ['strekning i kartet (minst 2 punkter)'] : [])
+// Those made of that stretch alone
+export const variantsOnlyUsing = (route, alternativeId) => variantsUsing(route, alternativeId).filter((v) => v.alternativeIds.length === 1)
+
+// Whether people can choose the stretch by itself. In the editor that is the tick `asVariant`: saving makes
+// the variant, or deletes it, where the tick differs from `hadVariant`.
+export const hasOwnVariant = (route, alternativeId) => variantsOnlyUsing(route, alternativeId).length > 0
+
+export const missingAlternativeFields = (draft) => {
+  const missing = []
+  // The variant to be made is named after the stretch
+  if (draft.asVariant && !draft.hadVariant && !draft.label.trim()) missing.push('navn')
+  if (draft.points.length < 2) missing.push('strekning i kartet (minst 2 punkter)')
+  return missing
+}
 
 export const missingVariantFields = (draft) => {
   const missing = []
@@ -392,8 +429,10 @@ export const saveAlternative = async (original, draft, route) => {
   return original.id
 }
 
-// Variants that used it lose it with it (ON DELETE CASCADE)
-export const deleteAlternative = async (alt) => {
+// Variants that used it lose it with it (ON DELETE CASCADE). Those made of nothing else would be the same as
+// Standard, so they go too.
+export const deleteAlternative = async (route, alt) => {
+  for (const variant of variantsOnlyUsing(route, alt.id)) await deleteVariant(variant)
   const { error } = await supabase.from('route_alternatives').delete().eq('id', alt.id)
   if (error) throw error
 }
@@ -405,7 +444,7 @@ export const saveVariant = async (original, draft, route) => {
     route_id: Number(route.id),
     name: draft.name.trim(),
     difficulty: draft.difficulty || null,
-    climb: draft.climb.trim() || null,
+    climb: null, // no longer used, but the function still takes it
     description: draft.desc.trim() || null,
     alternative_ids: draft.alternativeIds.map(Number),
   })
@@ -439,4 +478,97 @@ export const previewVariant = async (route, alternativeIds) => {
   })
   if (error) throw error
   return { km: data?.km || 0, latLngs: toLatLngLine(data?.geometry), skipped: data?.skipped || 0 }
+}
+
+// ── The route editor (admin) ───────────────────────────────────────────────────────────────────────
+
+// Its tools, in the order shown. Each is an edit kind; 'route-alternative' and 'route-variant' are one
+// stretch or variant opened from its list (ROUTE_LISTS). Every draft has the route's id in routeId, which
+// a new route, filled in as one form of kind 'route', hasn't.
+export const ROUTE_TOOLS = [
+  { kind: 'route-line', label: 'Ruta i kartet' },
+  { kind: 'route-ends', label: 'Start og slutt' },
+  { kind: 'route-alternatives', label: 'Avstikkere og omveier' },
+  { kind: 'route-variants', label: 'Varianter' },
+  { kind: 'route', label: 'Navn og info' },
+]
+export const ROUTE_LISTS = { 'route-alternative': 'route-alternatives', 'route-variant': 'route-variants' }
+
+// What a tool starts from. `id` is the stretch or variant opened, null for a new one.
+export const routeToolDraft = (tool, route, id = null) => {
+  const routeId = route.id
+  const { color } = DIFFICULTY[route.difficulty]
+  if (tool === 'route-line') return { routeId, points: route.latLngs.map((ll) => [...ll]), color }
+  // Where to start instead, and whether to walk it the other way; the line is worked out by restartRoute
+  if (tool === 'route-ends') return { routeId, start: null, reversed: false }
+  if (tool === 'route-alternative') {
+    const alt = route.alternatives.find((a) => a.id === id)
+    return alt
+      ? { routeId, label: alt.label, points: alt.latLngs.map((ll) => [...ll]), color, asVariant: hasOwnVariant(route, id), hadVariant: hasOwnVariant(route, id) }
+      : { routeId, label: '', points: [], color, asVariant: true, hadVariant: false }
+  }
+  if (tool === 'route-variant') {
+    const v = route.variants.find((x) => x.id && x.id === id)
+    return {
+      routeId, name: v?.name || '', difficulty: v?.difficulty || '', desc: v?.desc || '',
+      alternativeIds: [...(v?.alternativeIds || [])], preview: null,
+    }
+  }
+  if (tool === 'route') {
+    return {
+      routeId, title: route.title, difficulty: route.difficulty, shape: route.shape, hub: route.hubId || '',
+      direction: route.direction, desc: route.desc, images: [...route.images], variantName: route.variantName, hasVariants: route.variants.length > 1,
+    }
+  }
+  return { routeId }
+}
+
+// What the app itself puts in a draft
+const NOT_CHANGES = new Set(['preview', 'overlapWarning'])
+// The tick on a new stretch means nothing until something is drawn
+const changesOf = (draft, id) => JSON.stringify(draft, (key, value) => (NOT_CHANGES.has(key) || (key === 'asVariant' && !id) ? undefined : value))
+
+// Whether leaving the tool would lose something
+export const routeEditDirty = ({ kind, id, draft }, route) => changesOf(draft, id) !== changesOf(routeToolDraft(kind, route, id), id)
+
+export const missingRouteEditFields = ({ kind, draft }, route) => {
+  if (kind === 'route') return missingRouteFields(draft)
+  if (kind === 'route-line') return draft.points.length < 2 ? ['rute i kartet (minst 2 punkter)'] : []
+  if (kind === 'route-ends') {
+    return stretchesInTheWay(route, restartRoute(route, draft).latLngs).map((alt) => `en start som passer med «${alternativeName(route, alt)}»`)
+  }
+  if (kind === 'route-alternative') return missingAlternativeFields(draft)
+  if (kind === 'route-variant') return missingVariantFields(draft)
+  return []
+}
+
+// ── Where a route starts and ends ──────────────────────────────────────────────────────────────────
+
+// The points to mark on the map, as [{ ll, label }]. A route that closes, or comes back down its own
+// stem, finishes where it started; a tur-retur is drawn one way and turns at the far end.
+export const routeEnds = ({ latLngs, shape }) => {
+  if (latLngs.length < 2) return []
+  const start = latLngs[0]
+  const end = latLngs[latLngs.length - 1]
+  const round = { ll: start, label: 'Start og slutt' }
+  if (distanceM(start, end) <= SAME_PLACE_M) return [round]
+  if (shape === 'turretur') return [round, { ll: end, label: 'Vendepunkt' }]
+  if (shape === 'rundtur' && stemOf(latLngs)) return [round]
+  return [{ ll: start, label: 'Start' }, { ll: end, label: 'Slutt' }]
+}
+
+const START_PLACE_M = 100
+
+// The parking a route starts at, if one is registered close enough
+export const startParking = (route, entries) => {
+  if (!route.latLngs.length) return null
+  const start = route.latLngs[0]
+  const distOf = (e) => Math.min(
+    distanceM(start, e.ll),
+    e.geomType === 'poly' && e.latLngs.length > 1 ? nearestOnNetwork(start, [[...e.latLngs, e.latLngs[0]]]).distM : Infinity,
+  )
+  const near = entries.filter((e) => e.type === 'parkering' && e.ll)
+    .map((entry) => ({ entry, distM: distOf(entry) }))
+    .sort((a, b) => a.distM - b.distM)[0]
+  return near && near.distM <= START_PLACE_M ? near.entry : null
 }

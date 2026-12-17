@@ -14,10 +14,13 @@ import { useIsMobile } from './hooks/useIsMobile'
 import { useSheetDrag } from './hooks/useSheetDrag'
 import { useSidebarWidth } from './hooks/useSidebarWidth'
 import { useGeolocation } from './hooks/useGeolocation'
+import { countRoute, countTab } from './lib/analytics'
+import { useMapClicks } from './hooks/useMapClicks'
 import { buildAreaViews } from './models/worklog'
-import { DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
+import { ALL_KINDS, DEFAULT_LAYERS, LAYER_KEYS, toggleKindIn } from './models/layers'
 import { buildOwnerViews, ownersForArea } from './models/owners'
 import SiteHeader from './components/worklog/SiteHeader'
+import StatisticsNote from './components/StatisticsNote'
 import WorklogMap from './components/worklog/WorklogMap'
 import MapLegend from './components/worklog/MapLegend'
 import MapLayerChips from './components/worklog/MapLayerChips'
@@ -31,6 +34,7 @@ import InfoList from './components/info/InfoList'
 import PointDetail from './components/info/PointDetail'
 import RouteList from './components/routes/RouteList'
 import RouteDetail from './components/routes/RouteDetail'
+import AlongStepper from './components/routes/AlongStepper'
 import NetworkList from './components/networks/NetworkList'
 import NetworkDetail from './components/networks/NetworkDetail'
 
@@ -50,7 +54,7 @@ const readUrl = () => {
   const mode = MODE_IDS.includes(q.get('modus')) ? q.get('modus') : MODES[0].id
   return {
     mode,
-    point: mode === 'finnes' ? q.get('punkt') : null,
+    point: mode === 'finnes' || mode === 'ruter' ? q.get('punkt') : null,
     route: mode === 'ruter' ? q.get('rute') : null,
     variant: mode === 'ruter' && q.get('rute') ? q.get('variant') : null,
     network: mode === 'stinettverk' ? q.get('nettverk') : null,
@@ -83,8 +87,12 @@ function App() {
   const [sort, setSort] = useState('recent')
   const [layersByMode, setLayersByMode] = useState(DEFAULT_LAYERS)
   const [infoSort, setInfoSort] = useState(null)
+  const [openInfoGroups, setOpenInfoGroups] = useState(() => new Set())
   const [infoAreas, setInfoAreas] = useState([])
   const [difficulty, setDifficulty] = useState(null)
+  const [routeQuery, setRouteQuery] = useState('')
+  const [networkQuery, setNetworkQuery] = useState('')
+  const [ownerQuery, setOwnerQuery] = useState('')
   const [noDataDismissed, setNoDataDismissed] = useState(false)
   // Mobile only: fold the bottom panel away so the map fills the screen. Remembers the selection
   // it was folded on, so picking something else on the map opens the panel again.
@@ -116,22 +124,34 @@ function App() {
   // On mobile "Nærmest meg" is the default once a position is known
   const effectiveInfoSort = infoSort ?? (isMobile && geo.userLocation ? 'near' : 'type')
 
-  const point = mode === 'finnes' ? entries.find((e) => e.key === nav.point) : null
+  const point = mode === 'finnes' || mode === 'ruter' ? entries.find((e) => e.key === nav.point) : null
   const route = mode === 'ruter' ? routes.find((r) => r.id === nav.route) : null
   const network = mode === 'stinettverk' ? networks.find((n) => n.id === nav.network) : null
   const shownRoutes = difficulty ? routes.filter((r) => routeHasDifficulty(r, difficulty)) : routes
 
-  const navigate = useCallback((patch) => {
+  // Visitor statistics: which tabs are used, and which routes are opened
+  useEffect(() => { countTab(mode) }, [mode])
+  const openRoute = useRef(null)
+  useEffect(() => {
+    if (route && openRoute.current !== route.id) countRoute(route)
+    openRoute.current = route?.id ?? null
+  }, [route])
+
+  // `replace` swaps the current step in the browser history instead of adding one
+  const navigate = useCallback((patch, { replace = false } = {}) => {
     setNav((prev) => {
       const next = { ...prev, point: null, route: null, variant: null, network: null, ...patch }
       const search = buildSearch(next)
-      if (search !== window.location.search) window.history.pushState(null, '', search)
+      if (search !== window.location.search) window.history[replace ? 'replaceState' : 'pushState'](null, '', search)
       return next
     })
   }, [])
 
   useEffect(() => {
-    const onPop = () => setNav(readUrl())
+    const onPop = () => {
+      setNav(readUrl())
+      setOwnerId(null)
+    }
     window.addEventListener('popstate', onPop)
     return () => window.removeEventListener('popstate', onPop)
   }, [])
@@ -161,10 +181,12 @@ function App() {
     setEntryId(null)
   }, [])
 
+  // In Turruter a point opens there, over the route it was picked from; elsewhere in Hva finnes
+  const { route: navRoute, variant: navVariant } = nav
   const selectPoint = useCallback((key) => {
     setOwnerId(null)
-    navigate({ mode: 'finnes', point: key })
-  }, [navigate])
+    navigate(mode === 'ruter' ? { route: navRoute, variant: navVariant, point: key } : { mode: 'finnes', point: key })
+  }, [navigate, mode, navRoute, navVariant])
 
   // `variant` picks one of the route's variants; none is Standard
   const selectRoute = useCallback((id, variant = null) => {
@@ -177,6 +199,10 @@ function App() {
     navigate({ mode: 'stinettverk', network: id })
   }, [navigate])
 
+  const { closeTop, clickPoint, clickOwner, clickRoute, clickNetwork } = useMapClicks({
+    nav, ownerId, setOwnerId, navigate, selectPoint, selectOwner, selectRoute, selectNetwork,
+  })
+
   const toggleEntry = useCallback((key) => setEntryId((prev) => (prev === key ? null : key)), [])
   const toggleLayer = useCallback((key) => setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], [key]: !prev[mode][key] } })), [mode])
 
@@ -184,7 +210,11 @@ function App() {
     setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], kinds: toggleKindIn(prev[mode].kinds, kind) } }))
   }, [mode])
 
-  const onMapEntryClick = worklogMode ? toggleEntry : selectPoint
+  const showAllKinds = useCallback((show) => {
+    setLayersByMode((prev) => ({ ...prev, [mode]: { ...prev[mode], kinds: show ? ALL_KINDS : [] } }))
+  }, [mode])
+
+  const onMapEntryClick = worklogMode ? toggleEntry : clickPoint
 
   useEffect(() => {
     if (scrollRef.current) scrollRef.current.scrollTop = 0
@@ -240,6 +270,8 @@ function App() {
           areas={areas}
           sort={effectiveInfoSort}
           onSort={setInfoSort}
+          openGroups={openInfoGroups}
+          onOpenGroups={setOpenInfoGroups}
           userLocation={geo.userLocation}
           geoError={geo.geoError}
           onRequestLocation={geo.requestLocation}
@@ -253,16 +285,42 @@ function App() {
       if (network) {
         return <NetworkDetail network={network} areas={areas} onBack={() => navigate({ mode: 'stinettverk' })} />
       }
-      return <NetworkList networks={networks} areas={areas} onSelect={selectNetwork} />
+      return <NetworkList networks={networks} areas={areas} query={networkQuery} onQuery={setNetworkQuery} onSelect={selectNetwork} />
     }
 
     if (mode === 'ruter') {
+      if (point) {
+        return (
+          <PointDetail
+            entry={point}
+            areas={areas}
+            owners={ownerViews}
+            parcels={parcels}
+            routes={routes}
+            backLabel={route ? '← Tilbake til ruta' : '← Alle turruter'}
+            stepper={route && (
+              <AlongStepper
+                route={route}
+                variantId={nav.variant}
+                pointKey={point.key}
+                // Replaces, so the browser's back goes to the route however many points were stepped through
+                onStep={(key) => navigate({ route: nav.route, variant: nav.variant, point: key }, { replace: true })}
+              />
+            )}
+            onBack={() => navigate({ route: nav.route, variant: nav.variant })}
+            onSelectArea={(id) => { setInfoAreas([id]); navigate({ mode: 'finnes' }) }}
+            onSelectOwner={selectOwner}
+            onSelectRoute={selectRoute}
+          />
+        )
+      }
       if (route) {
         return (
           <RouteDetail
             route={route}
             variantId={nav.variant}
             onSelectVariant={(variant) => selectRoute(route.id, variant)}
+            entries={entries}
             owners={ownerViews}
             onBack={() => navigate({ mode: 'ruter' })}
             onSelectPoint={selectPoint}
@@ -270,10 +328,10 @@ function App() {
           />
         )
       }
-      return <RouteList routes={routes} difficulty={difficulty} onDifficulty={setDifficulty} onSelect={selectRoute} />
+      return <RouteList routes={routes} areas={areas} entries={entries} difficulty={difficulty} onDifficulty={setDifficulty} query={routeQuery} onQuery={setRouteQuery} onSelect={selectRoute} />
     }
 
-    if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} onSelect={selectOwner} />
+    if (mode === 'grunneiere') return <OwnerList owners={ownerViews} areas={areas} query={ownerQuery} onQuery={setOwnerQuery} onSelect={selectOwner} />
 
     if (area) {
       return (
@@ -333,6 +391,7 @@ function App() {
           <div className="wl-scroll" ref={scrollRef}>
             {renderAside()}
             {(loading || ownersLoading) && <p className="wl-empty">Laster inn…</p>}
+            {!loading && !areaId && !ownerId && !nav.point && !nav.route && !nav.network && <StatisticsNote />}
           </div>
         </aside>
 
@@ -357,9 +416,10 @@ function App() {
           geo={geo}
           onAreaClick={selectArea}
           onEntryClick={onMapEntryClick}
-          onOwnerClick={selectOwner}
-          onRouteClick={selectRoute}
-          onNetworkClick={selectNetwork}
+          onBackgroundClick={closeTop}
+          onOwnerClick={worklogMode ? selectOwner : clickOwner}
+          onRouteClick={clickRoute}
+          onNetworkClick={clickNetwork}
         >
           {isMobile ? (
             <MapFilterMenu
@@ -371,16 +431,18 @@ function App() {
               usedTypes={usedTypes}
               onToggle={toggleLayer}
               onToggleKind={toggleKind}
+              onShowAllKinds={showAllKinds}
               keys={LAYER_KEYS[mode]}
               hasOwners={owners.length > 0}
               mode={mode}
+              routeOpen={mode === 'ruter' && Boolean(nav.route)}
             />
           ) : (
             <>
               <div className="wl-map-overlay-left">
-                <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} />
+                <MapLegend isMobile={isMobile} usedTypes={usedTypes} layers={layers} hasOwners={owners.length > 0} mode={mode} routeOpen={mode === 'ruter' && Boolean(nav.route)} />
               </div>
-              <MapLayerChips layers={layers} usedTypes={usedTypes} onToggle={toggleLayer} onToggleKind={toggleKind} keys={LAYER_KEYS[mode]} />
+              <MapLayerChips layers={layers} usedTypes={usedTypes} onToggle={toggleLayer} onToggleKind={toggleKind} onShowAllKinds={showAllKinds} keys={LAYER_KEYS[mode]} />
               {mode === 'finnes' && <MapAreaFilter areas={areas} value={infoAreas} onChange={setInfoAreas} />}
             </>
           )}

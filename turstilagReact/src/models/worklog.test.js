@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
 const {
-  TYPES, allowedGeoms, defaultGeom, draftGeoms, entryGeomType, entryGeometry, entryType, fmtArea, fmtDist, fmtKm, groupEntriesByType,
+  TYPES, allowedGeoms, defaultGeom, draftGeoms, entryGeomType, entryGeometry, entryType, fmtArea, fmtDist, fmtKm, groupByArea, groupEntriesByType, SUBTYPES, matchesQuery, pointIcon,
   hasSubtypes, missingFields, rowToEntry, sortEntriesByDistance, subtypeAbout, subtypeLabel, subtypesLabel, validSubtype,
   validSubtypes, needsRedraw,
 } = await import('./worklog')
@@ -186,5 +186,38 @@ describe('formatters', () => {
     expect(fmtDist(3400)).toBe('3,4 km')
     expect(fmtArea(400)).toBe('ca. 400 m²')
     expect(fmtArea(5000)).toBe('ca. 5 daa')
+  })
+})
+
+describe('groupByArea', () => {
+  it('sorts the areas and what is in them by name, without an area last', () => {
+    const areas = [{ id: '1', name: 'Yggen' }, { id: '2', name: 'Lima' }]
+    const items = [{ t: 'Æ', hubId: null }, { t: 'B', hubId: '1' }, { t: 'Å', hubId: '2' }, { t: 'A', hubId: '2' }, { t: 'C', hubId: '9' }]
+    expect(groupByArea(items, areas, (i) => i.t).map(([name, list]) => [name, list.map((i) => i.t)]))
+      .toEqual([['Lima', ['A', 'Å']], ['Yggen', ['B']], ['Uten turområde', ['C', 'Æ']]])
+  })
+})
+
+describe('matchesQuery', () => {
+  it('needs every word, in any of the texts', () => {
+    expect(matchesQuery('lima HÅF', ['Håfjellet rundt', 'Lima', undefined])).toBe(true)
+    expect(matchesQuery('lima yggen', ['Håfjellet rundt', 'Lima'])).toBe(false)
+    expect(matchesQuery('  ', ['x'])).toBe(true)
+  })
+})
+
+describe('pointIcon', () => {
+  it('is the subtype\'s where it has one, else the kind\'s', () => {
+    expect(pointIcon('stiforbedring', ['kjetting'])).toBe(SUBTYPES.stiforbedring.kjetting.icon)
+    expect(pointIcon('gjerdeklyver', ['ombygd'])).toBe(TYPES.gjerdeklyver.icon)
+    expect(pointIcon('gjerdeklyver', ['ombygd', 'hundeluke'])).toBe(SUBTYPES.gjerdeklyver.hundeluke.icon)
+    expect(pointIcon('parkering')).toBe(TYPES.parkering.icon)
+    expect(pointIcon('ukjent', ['x'])).toBe(TYPES.annet.icon)
+  })
+
+  it('gives every stiforbedring its own symbol', () => {
+    const icons = Object.values(SUBTYPES.stiforbedring).map((s) => s.icon)
+    expect(new Set(icons).size).toBe(icons.length)
+    expect(icons.every((icon) => icon?.startsWith('<svg'))).toBe(true)
   })
 })

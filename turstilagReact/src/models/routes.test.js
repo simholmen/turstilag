@@ -3,10 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('../lib/supabase', () => ({ supabase: {} }))
 
 const {
-  PLANK_BG, STRETCH_STYLES, buildAlong, buildStrip, fmtTime, missingRouteFields, pointsToLineGeometry, routeHasDifficulty, routeVariant,
+  PLANK_BG, STRETCH_STYLES, buildAlong, buildStrip, missingRouteFields, pointsToLineGeometry, routeHasDifficulty, routeVariant,
   rowToRoute, stretchStyle, toLatLngLine, variantForAlternative, placeAlternative, variantsUsing, missingVariantFields, missingAlternativeFields,
-  alternativeName,
+  alternativeName, missingRouteEditFields, placeAlong, routeEnds, startParking, walkKm, routeEditDirty, routeToolDraft, variantsOnlyUsing,
 } = await import('./routes')
+const { SUBTYPES } = await import('./worklog')
 
 describe('line geometry', () => {
   it('writes [lng, lat] and keeps the line open', () => {
@@ -38,14 +39,6 @@ describe('missingRouteFields', () => {
     expect(missingRouteFields({ title: 'x', points: [[0, 0]] })).toEqual(['rute i kartet (minst 2 punkter)'])
     expect(missingRouteFields({ title: 'x', points: [[0, 0], [1, 1]] })).toEqual([])
     expect(missingRouteFields({ title: ' ', points: [] })).toHaveLength(2)
-  })
-})
-
-describe('fmtTime', () => {
-  it('estimates walking time', () => {
-    expect(fmtTime(4, '0 m')).toBe('ca. 1 t')
-    expect(fmtTime(4, '150 m')).toBe('ca. 1 t 15')
-    expect(fmtTime(2, '')).toBe('ca. 30 min')
   })
 })
 
@@ -95,6 +88,7 @@ describe('stretch styles', () => {
     expect(stretchStyle('stiforbedring', ['bru'], false)).toBe(STRETCH_STYLES.bru)
     expect(stretchStyle('stiforbedring', ['grus'], false)).toBe(STRETCH_STYLES.klopp)
     expect(stretchStyle('stiforbedring', ['grus'], true)).toBe(STRETCH_STYLES.grus)
+    Object.keys(SUBTYPES.stiforbedring).forEach((key) => expect(STRETCH_STYLES[key]).toBeDefined())
     expect(stretchStyle('stiforbedring', [], true)).toBe(STRETCH_STYLES.klopp)
     expect(stretchStyle('annet', [], true).at(-1).color).toBe('#5b6259')
   })
@@ -103,12 +97,12 @@ describe('stretch styles', () => {
 describe('variants', () => {
   const feature = (key, kind = 'gjerdeklyver') => ({ key, kind })
   const route = rowToRoute(
-    { id: 7, title: 'Kodlifjellet', difficulty: 'bla', shape: 'rundtur', km: 5.2, climb: '300 m' },
+    { id: 7, title: 'Kodlifjellet', difficulty: 'bla', shape: 'rundtur', km: 5.2 },
     [feature('a')],
     ['o1'],
     [
       { id: 2, name: 'Bratt direkte', difficulty: 'rod', sort_order: 2, km: 4.6, alternative_ids: [11], features: [feature('a'), feature('b')], ownerIds: ['o2'] },
-      { id: 1, name: 'Via nordsida', difficulty: null, climb: '350 m', sort_order: 1, km: 6.1, alternative_ids: [10, 11], features: [feature('c', 'stiforbedring')], ownerIds: [] },
+      { id: 1, name: 'Via nordsida', difficulty: null, sort_order: 1, km: 6.1, alternative_ids: [10, 11], features: [feature('c', 'stiforbedring')], ownerIds: [] },
     ],
     [{ id: 10, kind: 'avstikker', km: 0.4 }, { id: 11, kind: 'x', km: 0.9 }],
   )
@@ -129,9 +123,9 @@ describe('variants', () => {
 
   it('gives the route as a variant walks it, falling back to the route', () => {
     const steep = routeVariant(route, '2')
-    expect(steep).toMatchObject({ variantId: '2', km: 4.6, difficulty: 'rod', climb: '300 m', ownerIds: ['o2'], badge: 'Rød · Rundtur', gjerdeCount: 2 })
+    expect(steep).toMatchObject({ variantId: '2', km: 4.6, difficulty: 'rod', ownerIds: ['o2'], badge: 'Rød · Rundtur' })
     const north = routeVariant(route, '1')
-    expect(north).toMatchObject({ difficulty: 'bla', climb: '350 m', stiforbedringCount: 1, gjerdeCount: 0 })
+    expect(north).toMatchObject({ difficulty: 'bla' })
     expect(routeVariant(route, null)).toBe(route)
     expect(routeVariant(route, 'gone')).toBe(route)
   })
@@ -215,5 +209,142 @@ describe('variants in the admin', () => {
   it('needs a name and a stretch', () => {
     expect(missingVariantFields({ name: ' ', alternativeIds: [] })).toEqual(['navn', 'minst én strekning'])
     expect(missingVariantFields({ name: 'x', alternativeIds: ['1'] })).toEqual([])
+  })
+})
+
+describe('the route editor', () => {
+  const line = (...coordinates) => ({ type: 'LineString', coordinates })
+  const route = rowToRoute(
+    { id: 1, title: 'Testruta', difficulty: 'bla', km: 2, geometry: line([5.85, 58.77], [5.86, 58.77]) }, [], [],
+    [{ id: 7, name: 'Via toppen', alternative_ids: [3] }, { id: 8, name: 'Begge', alternative_ids: [3, 4] }],
+    [{ id: 3, label: 'Toppen', kind: 'avstikker', geometry: line([5.85, 58.77], [5.85, 58.78]) }, { id: 4, kind: 'omvei' }],
+  )
+  const open = (kind, id = null) => ({ kind, id, draft: routeToolDraft(kind, route, id) })
+  const change = (edit, patch) => ({ ...edit, draft: { ...edit.draft, ...patch } })
+
+  it('opens every tool with nothing unsaved', () => {
+    const edits = [open('route-line', '1'), open('route-alternatives', '1'), open('route-variants', '1'), open('route', '1'),
+      open('route-alternative'), open('route-alternative', '3'), open('route-variant'), open('route-variant', '7')]
+    edits.forEach((edit) => expect(routeEditDirty(edit, route), edit.kind).toBe(false))
+  })
+
+  it('sees a change, and that it was put back', () => {
+    const edit = change(open('route-variant', '7'), { name: 'Over toppen' })
+    expect(routeEditDirty(edit, route)).toBe(true)
+    expect(routeEditDirty(change(edit, { name: 'Via toppen' }), route)).toBe(false)
+    expect(routeEditDirty(change(open('route-line', '1'), { points: [] }), route)).toBe(true)
+  })
+
+  it('does not count what the app puts in a draft itself', () => {
+    expect(routeEditDirty(change(open('route-variant', '7'), { preview: { km: 3 } }), route)).toBe(false)
+    expect(routeEditDirty(change(open('route-alternative'), { asVariant: false }), route)).toBe(false)
+  })
+
+  it('switches whether people can choose an existing stretch', () => {
+    const shown = open('route-alternative', '3')
+    expect(shown.draft.asVariant).toBe(true)
+    expect(routeEditDirty(change(shown, { asVariant: false }), route)).toBe(true)
+    // Only in a variant with another stretch, so not a choice by itself
+    const hidden = open('route-alternative', '4')
+    expect(hidden.draft.asVariant).toBe(false)
+    const switchedOn = change(hidden, { asVariant: true, points: [[58.77, 5.85], [58.78, 5.85]] })
+    expect(routeEditDirty(switchedOn, route)).toBe(true)
+    expect(missingRouteEditFields(switchedOn)).toEqual(['navn'])
+    expect(missingRouteEditFields(change(switchedOn, { label: 'Nordsida' }))).toEqual([])
+  })
+
+  it('needs a name for a stretch people can choose', () => {
+    const drawn = change(open('route-alternative'), { points: [[58.77, 5.85], [58.78, 5.85]] })
+    expect(missingRouteEditFields(drawn)).toEqual(['navn'])
+    expect(missingRouteEditFields(change(drawn, { asVariant: false }))).toEqual([])
+  })
+
+  it('edits the info without needing the line', () => {
+    expect(missingRouteEditFields(open('route', '1'))).toEqual([])
+  })
+
+  it('finds the variants made of one stretch alone', () => {
+    expect(variantsOnlyUsing(route, '3').map((v) => v.name)).toEqual(['Via toppen'])
+    expect(variantsOnlyUsing(route, '4')).toEqual([])
+  })
+})
+
+describe('placeAlong', () => {
+  const point = (key, km) => ({ key, kind: 'benk', subtypes: [], title: key, km, kmFra: null, kmTil: null })
+  const route = { km: 3, shape: 'ab', features: [point('c', 2.5), point('a', 0.5), point('b', 1)] }
+
+  it('gives the neighbours in km order, none past the ends', () => {
+    expect(placeAlong(route, 'b')).toMatchObject({ number: 2, count: 3, km: 1, prev: { key: 'a' }, next: { key: 'c' } })
+    expect(placeAlong(route, 'a')).toMatchObject({ number: 1, prev: null, next: { key: 'b' } })
+    expect(placeAlong(route, 'c')).toMatchObject({ number: 3, prev: { key: 'b' }, next: null })
+  })
+
+  it('is null for a point that is not along the route', () => {
+    expect(placeAlong(route, 'x')).toBeNull()
+  })
+})
+
+describe('where a route starts and ends', () => {
+  const labels = (shape, latLngs) => routeEnds({ shape, latLngs }).map((e) => e.label)
+  const stem = [[58.77, 5.85], [58.774, 5.85]]
+  const loop = [[58.774, 5.86], [58.78, 5.86], [58.78, 5.85]]
+
+  it('marks one place for a loop, also one that comes back down its stem', () => {
+    expect(labels('rundtur', [...loop, loop[0]])).toEqual(['Start og slutt'])
+    expect(routeEnds({ shape: 'rundtur', latLngs: [...stem, ...loop, stem[1]] })).toEqual([{ ll: stem[0], label: 'Start og slutt' }])
+  })
+
+  it('marks both ends when it stops somewhere else', () => {
+    expect(labels('ab', stem)).toEqual(['Start', 'Slutt'])
+    expect(labels('rundtur', [...stem, ...loop.slice(0, 2)])).toEqual(['Start', 'Slutt'])
+    expect(labels('turretur', stem)).toEqual(['Start og slutt', 'Vendepunkt'])
+    expect(labels('ab', [])).toEqual([])
+  })
+
+  it('finds the parking at the start, to its edge when it is an area', () => {
+    const lot = { key: 'lot', type: 'parkering', geomType: 'poly', ll: [58.768, 5.85], latLngs: [[58.7695, 5.849], [58.7695, 5.851], [58.766, 5.85]] }
+    const far = { key: 'far', type: 'parkering', geomType: 'point', ll: [58.76, 5.85], latLngs: [] }
+    const bench = { key: 'bench', type: 'benk', geomType: 'point', ll: [58.77, 5.85], latLngs: [] }
+    expect(startParking({ latLngs: stem }, [far, bench, lot])?.key).toBe('lot')
+    expect(startParking({ latLngs: stem }, [far, bench])).toBeNull()
+  })
+})
+
+describe('walkKm', () => {
+  const out = [[58.77, 5.85], [58.78, 5.85]]
+
+  it('counts a tur-retur both ways, and the others as drawn', () => {
+    expect(walkKm({ km: 1.1, latLngs: out }, 'turretur')).toBe(2.2)
+    expect(walkKm({ km: 1.1, latLngs: out }, 'ab')).toBe(1.1)
+    expect(walkKm({ km: 2.2, latLngs: [...out, out[0]] }, 'turretur')).toBe(2.2)
+  })
+
+  it('counts an avstikker on a tur-retur once', () => {
+    const alternatives = [{ id: '1', kind: 'avstikker', km: 0.5 }, { id: '2', kind: 'omvei', km: 2 }]
+    // 2 km out with 0.5 km there and back on the way: 3 km drawn, 5 km walked
+    expect(walkKm({ km: 3, latLngs: out, alternativeIds: ['1'] }, 'turretur', alternatives)).toBe(5)
+  })
+
+  it('adds the way back down the stem of a loop', () => {
+    const stem = [[58.77, 5.85], [58.775, 5.85]]
+    const loop = [[58.775, 5.86], [58.78, 5.86], [58.78, 5.85]]
+    // Half a hundredth of a degree north is 556 m
+    expect(walkKm({ km: 2.8, latLngs: [...stem, ...loop, stem[1]] }, 'rundtur')).toBeCloseTo(2.8 + 0.556, 2)
+    expect(walkKm({ km: 2.8, latLngs: [...loop, stem[1], loop[0]] }, 'rundtur')).toBeCloseTo(2.8, 2)
+    expect(walkKm({ km: 2.8, latLngs: [...stem, ...loop] }, 'rundtur')).toBe(2.8)
+    expect(walkKm({ km: 2.8, latLngs: [] }, 'rundtur')).toBe(2.8)
+
+    // An avstikker of 100 m on the stem, 200 m in the line, isn't walked again on the way back
+    const spur = [58.772, 5.8517]
+    const withSpur = [stem[0], [58.772, 5.85], spur, [58.772, 5.85], stem[1], ...loop, stem[1]]
+    const alternatives = [{ id: '1', kind: 'avstikker', km: 0.098, latLngs: [[58.772, 5.85], spur] }]
+    expect(walkKm({ km: 3, latLngs: withSpur, alternativeIds: ['1'] }, 'rundtur', alternatives)).toBeCloseTo(3 + 0.556, 2)
+  })
+
+  it('is what a route and its variants show', () => {
+    const geometry = { type: 'LineString', coordinates: out.map(([lat, lng]) => [lng, lat]) }
+    const route = rowToRoute({ id: 1, title: 'x', shape: 'turretur', km: 2, geometry }, [], [], [{ id: 5, name: 'y', km: 3, geometry, alternative_ids: [1] }], [{ id: 1, kind: 'avstikker', km: 0.5 }])
+    expect(route).toMatchObject({ km: 2, walkKm: 4, kmRange: [4, 5] })
+    expect(routeVariant(route, '5')).toMatchObject({ km: 3, walkKm: 5 })
   })
 })

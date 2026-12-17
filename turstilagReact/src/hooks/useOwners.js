@@ -6,13 +6,17 @@ export function useOwners() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
+  // Returns what was loaded, for a caller that can't wait for the next render
   const refresh = useCallback(async () => {
     try {
       setError(null)
-      setData(await loadOwnersAndParcels())
+      const fresh = await loadOwnersAndParcels()
+      setData(fresh)
+      return fresh
     } catch (loadError) {
       console.error('Loading owners failed:', loadError)
       setError(loadError)
+      return null
     } finally {
       setLoading(false)
     }

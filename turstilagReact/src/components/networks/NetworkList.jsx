@@ -1,53 +1,52 @@
-import { junctionCount, startStyle } from '../../models/networks'
-import { plural } from '../../models/owners'
-import { LineSwatch } from './StylePicker'
+import { LINE_COLORS, networkLengthM, networkMakeup } from '../../models/networks'
+import { fmtDist, groupByArea, matchesQuery } from '../../models/worklog'
+import ListSearch from '../worklog/ListSearch'
 
-const NO_AREA = 'Uten turområde'
+// The colours of a network's paths, each as wide as its share of them
+function ColourBar({ network }) {
+  const makeup = networkMakeup(network, 'color')
+  const label = makeup.map((m) => LINE_COLORS[m.key].meaning).join(', ')
+  return (
+    <span className="wl-colour-bar" role="img" aria-label={label} title={label}>
+      {makeup.map((m) => <span key={m.key} style={{ flexGrow: m.lengthM, background: LINE_COLORS[m.key].color }} />)}
+    </span>
+  )
+}
 
-// Every stinettverk, grouped by turområde and by name within it; the ones without a turområde last.
-// `onNewNetwork` is admin-only.
-export default function NetworkList({ networks, areas, onSelect, onNewNetwork }) {
+// Every stinettverk, grouped by turområde in the same quiet rows as the turruter. `onNewNetwork` is
+// admin-only.
+export default function NetworkList({ networks, areas, query, onQuery, onSelect, onNewNetwork }) {
   const areaName = (id) => areas.find((a) => a.id === id)?.name
-  const groups = new Map()
-  networks.forEach((n) => {
-    const name = areaName(n.hubId) || NO_AREA
-    groups.set(name, [...(groups.get(name) || []), n])
-  })
-  const sorted = [...groups.entries()]
-    .sort(([a], [b]) => (a === NO_AREA) - (b === NO_AREA) || a.localeCompare(b, 'nb'))
-    .map(([name, list]) => [name, list.sort((a, b) => a.name.localeCompare(b.name, 'nb'))])
+  const shown = networks.filter((n) => matchesQuery(query, [n.name, areaName(n.hubId)]))
 
   return (
     <>
       <div className="wl-heading">
         <h1 className="wl-h1">Stinettverk</h1>
-        <span className="wl-mono">{plural(networks.length, 'nettverk', 'nettverk')}</span>
+        <span className="wl-mono">{networks.length} nettverk</span>
       </div>
+
+      <ListSearch count={networks.length} query={query} onQuery={onQuery} placeholder="Søk etter stinettverk eller turområde" />
 
       {onNewNetwork && (
         <div className="wl-pad"><button type="button" className="wl-dashed-btn" onClick={onNewNetwork}>+ Nytt stinettverk</button></div>
       )}
 
-      {sorted.map(([area, list]) => (
-        <section key={area}>
-          <h2 className="wl-subheading wl-network-group">
-            <span className="wl-h2">{area}</span>
-            <span className="wl-mono">{list.length}</span>
-          </h2>
-          <div className="wl-list">
-            {list.map((n) => (
-              <button type="button" key={n.id} className="wl-area-row wl-trail-row" onClick={() => onSelect(n.id)}>
-                <LineSwatch {...startStyle(n)} width={30} />
-                <span className="wl-area-row-main">
-                  <span className="wl-area-name">{n.name}</span>
-                  <span className="wl-mono">{plural(junctionCount(n.parts), 'kryss', 'kryss')}</span>
-                </span>
-              </button>
-            ))}
-          </div>
+      {groupByArea(shown, areas, (n) => n.name).map(([area, list]) => (
+        <section key={area} className="wl-row-group">
+          <h2 className="wl-label">{area}</h2>
+          {list.map((n) => (
+            <button type="button" key={n.id} className="wl-list-row wl-network-row" onClick={() => onSelect(n.id)}>
+              <ColourBar network={n} />
+              <span className="wl-list-row-name">{n.name}</span>
+              <span className="wl-list-row-length">{fmtDist(networkLengthM(n))}</span>
+            </button>
+          ))}
         </section>
       ))}
-      {networks.length === 0 && <div className="wl-list"><p className="wl-empty">Ingen stinettverk registrert ennå.</p></div>}
+      {shown.length === 0 && (
+        <p className="wl-empty wl-pad">{networks.length ? `Ingen stinettverk passer med «${query.trim()}».` : 'Ingen stinettverk registrert ennå.'}</p>
+      )}
     </>
   )
 }

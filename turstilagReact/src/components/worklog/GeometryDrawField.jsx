@@ -8,8 +8,8 @@ const DEFAULT_HINTS = {
   poly: 'Klikk i kartet for å legge til hjørner. Dra et punkt for å justere det, eller dra det lille håndtaket midt på en kant for å utvide der.',
 }
 
-// Drawing controls for a multi-point geometry (line or polygon): vertex count, undo/finish while
-// drawing, start/redraw otherwise. Shared by parcels, routes and line/area entries.
+// Drawing controls for a multi-point geometry (line or polygon): vertex count, undo and (once there are
+// enough points) finish while drawing, start/redraw otherwise. Shared by parcels, routes and line/area entries.
 export default function GeometryDrawField({
   geomType, points, placing, label, tried, hint, onStartDraw, onUndoPoint, onFinishDraw,
 }) {
@@ -20,7 +20,7 @@ export default function GeometryDrawField({
     ? 'Ikke tegnet'
     : geomType === 'line' && points.length >= 2
       ? `${points.length} punkter · ${fmtDist(lineLength(points))}`
-      : `${points.length} punkter`
+      : `${points.length} ${points.length === 1 ? 'punkt' : 'punkter'}`
 
   return (
     <div className="wl-field">
@@ -30,9 +30,10 @@ export default function GeometryDrawField({
         {placing && points.length > 0 && (
           <button type="button" className="wl-btn small" onClick={onUndoPoint}>Angre siste</button>
         )}
-        {placing ? (
-          <button type="button" className="wl-btn small primary" disabled={tooFew} onClick={onFinishDraw}>Fullfør</button>
-        ) : (
+        {placing && !tooFew && (
+          <button type="button" className="wl-btn small primary" onClick={onFinishDraw}>Fullfør</button>
+        )}
+        {!placing && (
           <button type="button" className="wl-btn small" onClick={onStartDraw}>{points.length ? 'Tegn på nytt' : 'Tegn i kartet'}</button>
         )}
       </div>

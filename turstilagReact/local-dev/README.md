@@ -19,7 +19,7 @@ Everything runs in Docker:
 | --- | --- |
 | `npm run local` | Starts Supabase and the website |
 | `npm run local:data` | Copies the production data into the local database. Production is only read. |
-| `npm run local:data -- -Reuse` | Loads the last dump again, without contacting production |
+| `npm run local:data -- --reuse` | Loads the last dump again, without contacting production |
 | `npm run local:admin` | Recreates the local admin user |
 | `npm run local:logs` | Shows the website's log |
 | `npm run local:stop` | Stops everything. The local data is kept. |
@@ -37,6 +37,6 @@ Everything runs in Docker:
 - Without Docker for the website you can run `npx vite --mode localdb`. It uses `.env.localdb`.
   - The mode can't be called `local`, because Vite would then load `.env.local`, which is production.
 - New migrations in `supabase/migrations` run locally with `local:data` and `npx supabase migration up --local`. That way you see that they work before you run `supabase db push`.
-- Images live in production storage and are not shown locally. Images you upload locally stay local.
+- Images live in production storage and are not copied. Locally you see a drawn test image instead, with its own colour and code (`src/lib/localImages.js`). Images you upload locally are shown as usual, and stay local.
 - The production dump is saved in `local-dev/data/`. It holds personal data and is kept out of git.
 - Realtime, edge functions and analytics are turned off in `supabase/config.toml`. The app doesn't use them, and they made Docker very slow.

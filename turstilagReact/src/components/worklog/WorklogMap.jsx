@@ -2,11 +2,14 @@ import L from 'leaflet'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AttributionControl, MapContainer, TileLayer, useMap, useMapEvent } from 'react-leaflet'
 import pinIcon from 'lucide-static/icons/map-pin.svg?raw'
-import { TYPES } from '../../models/worklog'
-import { DIFFICULTY, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
-import { OWNER_ICON } from '../../models/owners'
-import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath } from '../../models/networks'
+import { TYPES, pointIcon } from '../../models/worklog'
+import { directionArrows, restartRoute } from '../../models/routeLine'
+import { DIFFICULTY, routeEnds, routeVariant, stretchStyle, variantForAlternative } from '../../models/routes'
+import { OWNER_ICON, parcelLabel } from '../../models/owners'
+import { LINE_COLORS, LINE_LAYER_ORDER, TRAIL_COLOR, lineLayers, lineScale, networkPath, picksStretch, restyledPart } from '../../models/networks'
+import { maintenanceLayers } from '../../models/maintenance'
 import { snapLineToStretches } from '../../models/geometry'
+import { clusterPoints, placeLabels } from '../../models/declutter'
 import { useGeolocation } from '../../hooks/useGeolocation'
 import { useFullscreen } from '../../hooks/useFullscreen'
 import { UserLocationMarker } from '../UserLocation'
@@ -40,26 +43,26 @@ const draftAreaHtml = (name) => `
     <span class="wl-area-pin-count"><span class="wl-ico">${PIN}</span></span>${escapeHtml(name || 'Nytt område')}
   </div>`
 
-const entryHtml = (type, size, selected, draft) => {
-  const t = TYPES[type] || { color: '#5b6259', icon: PIN }
+const entryHtml = ({ type, subtypes }, size, selected, draft) => {
+  const t = TYPES[type] || { color: '#5b6259' }
   const ring = draft
     ? '0 0 0 3px #fff,0 0 0 6px #1b2620,0 3px 8px rgba(0,0,0,.4)'
     : `0 0 0 ${selected ? 3 : 2}px #fff,0 0 0 ${selected ? 7 : 2}px ${t.color}55,0 2px 5px rgba(0,0,0,.35)`
-  const icon = Math.round(size * 0.5)
+  const icon = Math.round(size * 0.56)
   return `
     <div class="wl-entry-pin ${draft ? 'draft' : ''}" style="width:${size}px;height:${size}px;background:${t.color};box-shadow:${ring}">
-      <span class="wl-ico" style="width:${icon}px;height:${icon}px">${t.icon}</span>
+      <span class="wl-ico" style="width:${icon}px;height:${icon}px">${type ? pointIcon(type, subtypes) : PIN}</span>
     </div>`
 }
 
 // "Sign symbol" markers for Hva finnes / Turruter: rounded squares in the kind colour
-const squareHtml = (type, size, selected, faded) => {
+const squareHtml = ({ type, subtypes }, size, selected, faded) => {
   const t = TYPES[type] || TYPES.annet
   const ring = selected ? `0 0 0 3px ${t.color}55,0 3px 8px rgba(0,0,0,.4)` : '0 2px 5px rgba(0,0,0,.35)'
-  const icon = Math.round(size * 0.55)
+  const icon = Math.round(size * 0.64)
   return `
     <div class="wl-square-pin" style="width:${size}px;height:${size}px;border-radius:${Math.round(size / 4)}px;background:${t.color};box-shadow:${ring};opacity:${faded ? 0.55 : 1}">
-      <span class="wl-ico" style="width:${icon}px;height:${icon}px">${t.icon}</span>
+      <span class="wl-ico" style="width:${icon}px;height:${icon}px">${pointIcon(type, subtypes)}</span>
     </div>`
 }
 
@@ -72,8 +75,29 @@ const ownerLabelHtml = (name, color, hi, faded, parcelName) => `
       : escapeHtml(name)}
   </div>`
 
+// Points too close together to tell apart: how many, in the kind's colour when they are all the same
+const clusterHtml = (entries, size) => {
+  const type = entries.every((e) => e.type === entries[0].type) ? TYPES[entries[0].type] : null
+  return `<div class="wl-cluster-pin" style="width:${size}px;height:${size}px;${type ? `background:${type.color}` : ''}">${entries.length}</div>`
+}
+
+// The other points while one is open: small, but still there to tap
+const dotHtml = (type) => `<div class="wl-dot-pin"><span style="background:${(TYPES[type] || TYPES.annet).color}"></span></div>`
+
+const CLUSTER_RADIUS = 38
+// From this zoom every point is drawn by itself; opening a point zooms to it
+const CLUSTER_UNTIL_ZOOM = 16
+const DOT_HIT_SIZE = 24
+
+// The size of an eiendom label, close enough to tell whether there is room for it
+const LABEL_HEIGHT = 26
+const labelWidth = (name, parcelName) => 36 + 6.2 * (name.length + (parcelName ? parcelName.length + 1 : 0))
+
 const vertexHtml = (i) => `<div class="wl-vertex-pin">${i + 1}</div>`
 const midpointHtml = () => '<div class="wl-midpoint-pin"></div>'
+
+const routeEndHtml = (label) => `<div class="wl-route-end">${label}</div>`
+const arrowHtml = (deg, color) => `<svg class="wl-route-arrow" width="26" height="26" viewBox="0 0 20 20" style="transform:rotate(${deg}deg)"><path d="M10 2.5 16.5 16 10 12.5 3.5 16z" fill="#fff" stroke="${color}" stroke-width="2.4" stroke-linejoin="round"/></svg>`
 
 const areaIcon = (html) => L.divIcon({ className: 'wl-divicon', html, iconSize: [0, 0] })
 const entryIcon = (html, size) => L.divIcon({ className: 'wl-divicon', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2] })
@@ -105,29 +129,42 @@ const addGeometry = (group, entry, options) => {
 }
 
 function Markers({
-  mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing,
-  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert,
+  mode, areas, entries, parcels, owners, routes, networks, groups, layers, areaId, entryId, ownerId, routeId, variantId, networkId, groupId, filter, edit, drawGeom, placing,
+  onAreaClick, onEntryClick, onBackgroundClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onGroupPathClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape,
 }) {
   const map = useMap()
   const groupRef = useRef(null)
   // The stinettverk lines drawn, each with what it needs to be restyled when the zoom changes
   const styledLinesRef = useRef([])
+  // What depends on how much room there is, drawn again when the zoom changes
+  const zoomedGroupRef = useRef(null)
+  const drawZoomedRef = useRef(null)
 
   useEffect(() => {
     const group = L.layerGroup().addTo(map)
+    const zoomedGroup = L.layerGroup().addTo(map)
     groupRef.current = group
-    return () => group.remove()
+    zoomedGroupRef.current = zoomedGroup
+    return () => {
+      group.remove()
+      zoomedGroup.remove()
+    }
   }, [map])
 
   useMapEvent('click', (event) => {
-    if (placing) onPlace([round(event.latlng.lat), round(event.latlng.lng)])
+    if (placing) {
+      const beside = map.containerPointToLatLng(event.containerPoint.add([1, 0]))
+      onPlace([round(event.latlng.lat), round(event.latlng.lng)], map.distance(event.latlng, beside))
+    // A click on a line or an area reaches the map too
+    } else if (!edit && !event.originalEvent.target.closest?.('.leaflet-interactive')) onBackgroundClick?.()
   })
 
   // Lines are sized to the zoom; restyle them in place rather than redraw the map
   useMapEvent('zoomend', () => {
     const scale = lineScale(map.getZoom())
     styledLinesRef.current.forEach(({ polyline, style }) => polyline.setStyle(style(scale)))
+    drawZoomedRef.current?.()
   })
 
   useEffect(() => {
@@ -162,28 +199,56 @@ function Markers({
       }).addTo(group)
     }
 
-    if (layers.owners) {
+    // In Turruter an opened eiendom or point is shown alone with the route: the other points, stretches and
+    // eiendommer are left out whatever the layers say, and the opened one is drawn even if its layer is off
+    const focusing = mode === 'ruter' && !edit
+    const focusOwnerId = focusing ? ownerId : null
+    const focusEntry = focusing && !ownerId ? entries.find((e) => e.key === entryId) : null
+    const focused = Boolean(focusOwnerId || focusEntry)
+
+    // In Hva finnes and Eiendommer, where everything can be on at once, names and points give way to each other
+    const calm = mode === 'finnes' || mode === 'grunneiere'
+    const ownerLabels = []
+    // The eiendom open in its editor is drawn whatever the layers say, each teig with its own name
+    const editedOwnerId = edit?.kind === 'parcel' ? edit.draft.inOwnerId : edit?.kind?.startsWith('owner') ? edit.id : null
+
+    if (focused ? focusOwnerId : layers.owners || editedOwnerId) {
       const editingParcelId = edit?.kind === 'parcel' ? edit.id : null
       parcels.forEach((parcel) => {
         if (parcel.id === editingParcelId) return
-        const owner = owners.find((o) => o.id === parcel.ownerId)
-        if (!owner || !parcel.latLngRings.length) return
-        const hi = ownerId === owner.id
-        const faded = (ownerId && !hi) || Boolean(edit)
+        if (focusOwnerId && parcel.ownerId !== focusOwnerId) return
+        const edited = parcel.ownerId === editedOwnerId
+        if (editedOwnerId && !edited && !layers.owners) return
+        const saved = owners.find((o) => o.id === parcel.ownerId)
+        if (!saved || !parcel.latLngRings.length) return
+        // A new colour shows while it is being picked
+        const owner = edited && edit.draft.color ? { ...saved, color: edit.draft.color } : saved
+        const hi = edited || (!edit && ownerId === owner.id)
+        const faded = !hi && Boolean(ownerId || edit)
+        // In Eiendommer the others are only dimmed a little beside the chosen one
+        const dimmed = faded && !edit && mode === 'grunneiere'
+        const label = edited ? [parcelLabel(parcel), ''] : [owner.name, parcel.name]
+        const opens = edited && edit.kind === 'owner-parcels'
+        const clickable = interactive || opens
+        const onClick = () => (opens ? onParcelClick?.(parcel.id) : onOwnerClick(owner.id))
         const poly = L.polygon(parcel.latLngRings, {
           color: owner.color,
           weight: hi ? 3 : 2,
-          opacity: faded ? 0.55 : 0.95,
+          opacity: dimmed ? 0.75 : faded ? 0.55 : 0.95,
           fillColor: owner.color,
-          fillOpacity: hi ? 0.3 : faded ? 0.08 : 0.18,
-          interactive,
+          fillOpacity: hi ? 0.3 : dimmed ? 0.12 : faded ? 0.08 : 0.18,
+          interactive: clickable,
         })
-        if (interactive) poly.on('click', () => onOwnerClick(owner.id))
+        if (clickable) poly.on('click', onClick)
         poly.addTo(group)
 
-        if (parcel.center) {
-          const marker = L.marker(parcel.center, { icon: areaIcon(ownerLabelHtml(owner.name, owner.color, hi, faded, parcel.name)), zIndexOffset: hi ? 1500 : 800, interactive })
-          if (interactive) marker.on('click', () => onOwnerClick(owner.id))
+        if (calm) {
+          if (parcel.center && (hi || !(ownerId || editedOwnerId))) ownerLabels.push({ parcel, owner, label, edited, hi, faded, clickable, onClick, bounds: poly.getBounds() })
+          // For the teiger there is no room to name
+          if (interactive) poly.bindTooltip(escapeHtml(parcel.name || owner.name), { sticky: true, className: 'wl-owner-tip' })
+        } else if (parcel.center) {
+          const marker = L.marker(parcel.center, { icon: areaIcon(ownerLabelHtml(label[0], owner.color, hi, faded, label[1])), zIndexOffset: hi ? 1500 : 800, interactive: clickable })
+          if (clickable) marker.on('click', onClick)
           marker.addTo(group)
         }
       })
@@ -194,7 +259,7 @@ function Markers({
     // the selected route (Hva finnes passes entries already filtered by its sidebar too)
     const route = mode === 'ruter' && routes.find((r) => r.id === routeId)
     const along = route ? new Set(routeVariant(route, variantId).features.map((f) => f.key)) : null
-    const shown = worklogMode ? [] : entries.filter((e) => layers.kinds.includes(e.type) || along?.has(e.key))
+    const shown = worklogMode ? [] : focused ? [focusEntry].filter(Boolean) : entries.filter((e) => layers.kinds.includes(e.type) || along?.has(e.key))
 
     // Non-point features first so they sit beneath the route lines
     shown.forEach((entry) => {
@@ -206,9 +271,10 @@ function Markers({
     // with no markers at its ends or junctions. While picking a bit to remove, that network is drawn
     // part by part instead, each taking the click, the chosen one in red.
     const editedNetworkId = edit?.kind?.startsWith('network') ? edit.id : null
-    const removing = edit?.kind === 'network-remove'
-    // Editing an existing network makes its lines draggable
-    const shaping = edit?.kind === 'network' && Boolean(edit.id) && Boolean(edit.draft.segments)
+    const removing = edit?.kind === 'network-remove' && edit.draft.whole
+    // "Flytt punkter" makes its lines draggable
+    const shaping = edit?.kind === 'network-shape'
+    const restyled = (s) => ({ ...s, color: edit.draft.color || s.color, kind: edit.draft.kind || s.kind })
     if (layers.trails || edit?.kind?.startsWith('network')) {
       networks.forEach((n) => {
         const own = editedNetworkId === n.id
@@ -225,8 +291,8 @@ function Markers({
             line.addTo(group)
           })
         } else {
-          // While its lines are being dragged, the network is drawn from the draft
-          const segments = own && shaping ? edit.draft.segments : n.segments
+          // While its lines are being dragged or all of it restyled, the network is drawn from the draft
+          const segments = own && shaping ? edit.draft.segments : own && edit.kind === 'network-style' && edit.draft.whole ? n.segments.map(restyled) : n.segments
           // Layer by layer across the whole network, so no track or edge covers a neighbouring stretch's line
           const onClick = () => onNetworkClick?.(n.id)
           LINE_LAYER_ORDER.forEach((layer) => segments.forEach((s) => {
@@ -237,16 +303,71 @@ function Markers({
             const polyline = addStyledLine(s.line, style, { interactive })
             if (interactive) polyline.on('click', onClick)
           }))
+          // In admin the paths of the open network can be clicked one by one, with a wide invisible line
+          // over each to hit
+          if (onPartClick && selected && (!edit || edit.kind === 'network-part')) {
+            n.parts.forEach((part, i) => {
+              L.polyline(part, { color: '#000', weight: 22, opacity: 0, interactive: true }).on('click', () => onPartClick(i)).addTo(group)
+            })
+          }
         }
       })
     }
 
-    // The stretch being marked, from its first click to its second, along the network
-    if (edit?.kind === 'network-style') {
+    // Vedlikeholdsansvar: every path in one grey, and over it each group's in the group's colour. The group
+    // open or being edited stands out, as drawn so far, with the others dimmed.
+    if (mode === 'vedlikehold') {
+      const pathDraft = edit?.kind === 'group-paths' ? edit.draft : null
+      const focusId = edit ? edit.id : groupId
+      const addPaths = (lines, color, { open = false, dim = false } = {}) => LINE_LAYER_ORDER.forEach((layer) => lines.forEach((line) => {
+        addStyledLine(line, (scale) => {
+          const style = maintenanceLayers(color, open, scale)[layer]
+          return { ...style, opacity: style.opacity * (dim ? 0.4 : 1) }
+        }, { interactive: false })
+      }))
+      addPaths(networks.flatMap((n) => n.parts), null, { dim: Boolean(focusId) && !pathDraft })
+      const shownGroups = groups.map((g) => (g.id !== focusId ? g
+        : { ...g, color: draft?.color || g.color, stretches: pathDraft?.stretches || g.stretches }))
+      const drawGroup = (g, open) => addPaths(g.stretches.map((s) => s.line), g.color, { open, dim: Boolean(focusId) && !open })
+      shownGroups.filter((g) => g.id !== focusId).forEach((g) => drawGroup(g, false))
+      const focus = shownGroups.find((g) => g.id === focusId)
+      if (focus) drawGroup(focus, true)
+
+      if (pathDraft?.from) {
+        L.circleMarker(pathDraft.from.ll, { radius: 8, color: '#1b2620', weight: 3, fillColor: '#ffd84a', fillOpacity: 1, interactive: false }).addTo(group)
+      }
+      // Wide invisible lines to tap: the paths, and above them each group's, which says whose they are
+      const addTapLine = (line, onClick, name) => {
+        const hit = L.polyline(line, { color: '#000', weight: 24, opacity: 0, interactive: true }).on('click', onClick).addTo(group)
+        if (name) hit.bindTooltip(escapeHtml(name), { sticky: true, className: 'wl-owner-tip' })
+      }
+      if (interactive || (pathDraft && !placing)) {
+        networks.forEach((n) => n.parts.forEach((part, i) => addTapLine(part, () => onGroupPathClick?.(n.id, i))))
+      }
+      if (interactive) {
+        groups.forEach((g) => g.stretches.forEach((s) => addTapLine(s.line, () => onGroupPathClick?.(s.networkId, null, g.id), g.name)))
+      }
+    }
+
+    // The path clicked in the map, in the style it is being given
+    const clickedIn = edit?.kind === 'network-part' ? networks.find((n) => n.id === edit.id) : null
+    const clickedPart = clickedIn?.parts[edit.draft.part]
+    if (clickedPart) {
+      const pieces = restyledPart(clickedIn, clickedPart, edit.draft)
+      L.polyline(clickedPart, { color: '#ffd84a', weight: 16, opacity: 0.9, interactive: false }).addTo(group)
+      LINE_LAYER_ORDER.forEach((layer) => pieces.forEach((s) => addStyledLine(s.line, (scale) => lineLayers(s.kind, LINE_COLORS[s.color].color, 1, scale)[layer], { interactive: false })))
+    }
+
+    // The stretch being marked, from its first click to its second, along the network: in its new style, or
+    // in red when it is to be removed
+    if (edit && picksStretch(edit)) {
       const target = networks.find((n) => n.id === edit.id)
       const { from, to, color, kind } = edit.draft
       const path = target && from && to ? networkPath(target.parts, from, to) : null
-      if (path) {
+      if (path && edit.kind === 'network-remove') {
+        L.polyline(path, { color: '#ffd84a', weight: 18, interactive: false }).addTo(group)
+        L.polyline(path, { color: '#c8242b', weight: 8, interactive: false }).addTo(group)
+      } else if (path) {
         L.polyline(path, { color: '#ffd84a', weight: 14, opacity: 0.85, interactive: false }).addTo(group)
         LINE_LAYER_ORDER.forEach((layer) => addStyledLine(path, (scale) => lineLayers(kind, LINE_COLORS[color]?.color || TRAIL_COLOR, 1, scale)[layer], { interactive: false }))
       }
@@ -291,9 +412,14 @@ function Markers({
         L.polyline(latLngs, { color, weight: 3, dashArray: '6 6', opacity: 0.9, interactive: false }).addTo(group)
         if (interactive) L.polyline(latLngs, { color, weight: 22, opacity: 0, interactive }).on('click', onClick).addTo(group)
       }
-      // While a stretch or a variant of a route is edited, only that route shows: as drawn, its other
-      // stretches dashed, and for a variant the line it makes on top
-      const subEdit = edit?.kind === 'route-alternative' || edit?.kind === 'route-variant' ? edit : null
+      // While anything but the line of a route is edited, only that route shows: as drawn, its stretches
+      // dashed, and for a variant the line it makes on top. While its line is, the other routes stay,
+      // faded, to trace by.
+      const subEdit = edit?.kind?.startsWith('route') && edit.kind !== 'route-line' && edit.draft.routeId ? edit : null
+      const addStretchLine = (latLngs, color, weight) => {
+        L.polyline(latLngs, { color: '#fff', weight: 6, opacity: 0.9, interactive: false }).addTo(group)
+        L.polyline(latLngs, { color, weight, dashArray: '6 6', opacity: 0.9, interactive: false }).addTo(group)
+      }
       routes.forEach((wholeRoute) => {
         if (subEdit) {
           if (wholeRoute.id !== subEdit.draft.routeId || wholeRoute.latLngs.length < 2) return
@@ -303,9 +429,22 @@ function Markers({
           wholeRoute.alternatives.forEach((alt) => {
             if (alt.latLngs.length < 2 || (subEdit.kind === 'route-alternative' && alt.id === subEdit.id)) return
             const on = subEdit.kind === 'route-variant' && subEdit.draft.alternativeIds.includes(alt.id)
-            L.polyline(alt.latLngs, { color: '#fff', weight: 6, opacity: 0.9, interactive: false }).addTo(group)
-            L.polyline(alt.latLngs, { color, weight: on ? 4 : 3, dashArray: '6 6', opacity: 0.9, interactive: false }).addTo(group)
+            addStretchLine(alt.latLngs, color, on ? 4 : 3)
+            if (subEdit.kind === 'route-alternatives') {
+              L.polyline(alt.latLngs, { color, weight: 22, opacity: 0, interactive: true }).on('click', () => onAlternativeClick?.(alt.id)).addTo(group)
+            }
           })
+          if (subEdit.kind === 'route-ends') {
+            const { latLngs } = restartRoute(wholeRoute, subEdit.draft)
+            L.polyline(latLngs, { color: '#fff', weight: 11, interactive: false }).addTo(group)
+            L.polyline(latLngs, { color, weight: 6, interactive: false }).addTo(group)
+            directionArrows(latLngs).forEach(({ ll, deg }) => {
+              L.marker(ll, { icon: entryIcon(arrowHtml(deg, color), 26), zIndexOffset: 1000, interactive: false }).addTo(group)
+            })
+            routeEnds({ latLngs, shape: wholeRoute.shape }).forEach(({ ll, label }) => {
+              L.marker(ll, { icon: areaIcon(routeEndHtml(label)), zIndexOffset: 1200, interactive: false }).addTo(group)
+            })
+          }
           const preview = subEdit.kind === 'route-variant' && subEdit.draft.alternativeIds.length ? subEdit.draft.preview?.latLngs : null
           if (preview?.length >= 2) {
             const previewColor = DIFFICULTY[subEdit.draft.difficulty || wholeRoute.difficulty].color
@@ -314,7 +453,10 @@ function Markers({
           }
           return
         }
-        if (edit?.kind === 'route' && edit.id === wholeRoute.id) return
+        if (edit?.kind === 'route-line' && edit.id === wholeRoute.id) {
+          wholeRoute.alternatives.filter((alt) => alt.latLngs.length >= 2).forEach((alt) => addStretchLine(alt.latLngs, edit.draft.color, 3))
+          return
+        }
         const selected = routeId === wholeRoute.id
         // With a route selected the others are hidden, not faded: a faded line drawn later would sit
         // on top of the selected one where they share a path. While editing they stay, faded, to trace by.
@@ -360,27 +502,84 @@ function Markers({
         line.addTo(group)
         if (hit) hit.addTo(group)
         if (selected) { casing.bringToFront(); line.bringToFront(); if (hit) hit.bringToFront() }
+        // Above the point rather than on it: there is often a parking marker to tap there
+        if (selected && !edit && !focused) {
+          routeEnds(route).forEach(({ ll, label }) => {
+            L.marker(ll, { icon: areaIcon(routeEndHtml(label)), zIndexOffset: 1200, interactive: false }).addTo(group)
+          })
+        }
       })
     }
 
     if (!worklogMode) {
-      // Turruter always draws facilitated stretches, since they're part of reading the route lines
-      const stretches = entries.filter((e) => e.geomType === 'line'
-        && (shown.includes(e) || (mode === 'ruter' && e.type === 'stiforbedring')))
+      const stretches = shown.filter((e) => e.geomType === 'line')
       stretches.forEach((entry) => {
         if (edit?.kind === 'entry' && edit.id === entry.key) return
         addStretch(group, entry, { interactive, onClick: () => onEntryClick(entry.key), faded: Boolean(edit), detailed: mode !== 'ruter' })
       })
 
-      shown.forEach((entry) => {
-        if (edit?.kind === 'entry' && edit.id === entry.key) return
+      const addPoint = (entry, target) => {
         const selected = entryId === entry.key
         const size = selected ? 36 : 28
-        const marker = L.marker(entry.ll, { icon: entryIcon(squareHtml(entry.type, size, selected, Boolean(edit)), size), zIndexOffset: selected ? 2000 : 500, interactive })
+        const marker = L.marker(entry.ll, { icon: entryIcon(squareHtml(entry, size, selected, Boolean(edit)), size), zIndexOffset: selected ? 2000 : 500, interactive })
         if (interactive) marker.on('click', () => onEntryClick(entry.key))
-        marker.addTo(group)
-      })
+        marker.addTo(target)
+      }
+      const points = shown.filter((e) => !(edit?.kind === 'entry' && edit.id === e.key))
+      if (!calm) points.forEach((entry) => addPoint(entry, group))
+
+      drawZoomedRef.current = calm ? () => {
+        const target = zoomedGroupRef.current
+        target.clearLayers()
+        const zoom = map.getZoom()
+        const at = (ll) => map.project(ll, zoom)
+        const obstacles = []
+        const draw = (entry) => {
+          addPoint(entry, target)
+          obstacles.push({ ...at(entry.ll), width: 28, height: 28 })
+        }
+
+        const open = !edit && points.find((e) => e.key === entryId)
+        if (open) {
+          points.filter((e) => e !== open).forEach((entry) => {
+            L.marker(entry.ll, { icon: entryIcon(dotHtml(entry.type), DOT_HIT_SIZE), zIndexOffset: 300 })
+              .on('click', () => onEntryClick(entry.key)).addTo(target)
+          })
+          draw(open)
+        } else if (edit || zoom >= CLUSTER_UNTIL_ZOOM) {
+          points.forEach(draw)
+        } else {
+          clusterPoints(points.map((e) => ({ ...at(e.ll), item: e })), CLUSTER_RADIUS).forEach((c) => {
+            if (c.items.length === 1) {
+              draw(c.items[0])
+              return
+            }
+            const size = c.items.length < 10 ? 30 : 36
+            obstacles.push({ x: c.x, y: c.y, width: size, height: size })
+            const bounds = L.latLngBounds(c.items.map((e) => e.ll))
+            L.marker(map.unproject([c.x, c.y], zoom), { icon: entryIcon(clusterHtml(c.items, size), size), title: `${c.items.length} punkter`, zIndexOffset: 600 })
+              // Always at least one step in, so a tap never does nothing
+              .on('click', () => map.setView(bounds.getCenter(), Math.max(map.getZoom() + 1, Math.min(CLUSTER_UNTIL_ZOOM, map.getBoundsZoom(bounds, false, L.point(60, 60))))))
+              .addTo(target)
+          })
+        }
+
+        // An open point says which eiendom it is on, so the map needn't name them
+        const labels = (open ? [] : ownerLabels).map(({ bounds, ...it }) => ({
+          ...it, ...at(it.parcel.center), group: it.edited ? it.parcel.id : it.owner.id, always: it.hi, height: LABEL_HEIGHT,
+          width: labelWidth(...it.label), room: at(bounds.getNorthEast()).x - at(bounds.getSouthWest()).x,
+        })).sort((a, b) => b.parcel.daa - a.parcel.daa)
+        placeLabels(labels, obstacles).forEach(({ parcel, owner, label, hi, faded, clickable, onClick }) => {
+          const marker = L.marker(parcel.center, { icon: areaIcon(ownerLabelHtml(label[0], owner.color, hi, faded, label[1])), zIndexOffset: hi ? 1500 : 400, interactive: clickable })
+          if (clickable) marker.on('click', onClick)
+          marker.addTo(target)
+        })
+      } : null
+    } else {
+      drawZoomedRef.current = null
     }
+    zoomedGroupRef.current.clearLayers()
+    drawZoomedRef.current?.()
 
     if (worklogMode && layers.work) {
       areas.forEach((area) => {
@@ -409,7 +608,7 @@ function Markers({
         addGeometry(group, entry, { interactive, onClick: () => onEntryClick(entry.key), faded: Boolean(edit), detailed: true })
         const selected = !edit && entryId === entry.key
         const size = selected ? 36 : 28
-        const html = `<div style="opacity:${edit ? 0.55 : 1}">${entryHtml(entry.type, size, selected)}</div>`
+        const html = `<div style="opacity:${edit ? 0.55 : 1}">${entryHtml(entry, size, selected)}</div>`
         const marker = L.marker(entry.ll, { icon: entryIcon(html, size), zIndexOffset: selected ? 2000 : 500, interactive })
         if (interactive) marker.on('click', () => onEntryClick(entry.key))
         marker.addTo(group)
@@ -417,14 +616,14 @@ function Markers({
     }
 
     if (edit?.kind === 'entry' && !drawGeom && draft.ll) {
-      const marker = L.marker(draft.ll, { icon: entryIcon(entryHtml(draft.type, 38, true, true), 38), draggable: true, zIndexOffset: 3000 })
+      const marker = L.marker(draft.ll, { icon: entryIcon(entryHtml(draft, 38, true, true), 38), draggable: true, zIndexOffset: 3000 })
       onDragEnd(marker)
       marker.addTo(group)
     }
 
     // An old stiforbedring point being redrawn as a line stays visible as a guide
     if (edit?.kind === 'entry' && drawGeom && draft.oldGeom?.geomType === 'point' && draft.ll) {
-      L.marker(draft.ll, { icon: entryIcon(squareHtml(draft.type, 28, false, true), 28), interactive: false, zIndexOffset: 400 }).addTo(group)
+      L.marker(draft.ll, { icon: entryIcon(squareHtml(draft, 28, false, true), 28), interactive: false, zIndexOffset: 400 }).addTo(group)
     }
 
     // Multi-vertex drafts: parcels and area entries are closed shapes, routes and line entries open
@@ -463,15 +662,20 @@ function Markers({
         }
       }
     }
-  }, [mode, areas, entries, parcels, owners, routes, networks, layers, areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, map])
+  }, [mode, areas, entries, parcels, owners, routes, networks, groups, layers, areaId, entryId, ownerId, routeId, variantId, networkId, groupId, filter, edit, drawGeom, placing, onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onGroupPathClick, onNetworkVertexMove, onNetworkVertexInsert, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, map])
 
   return null
 }
+
+// The tab whose whole overview a view shows, nothing being open in it
+const overviewMode = (key) => key?.match(/^fit:(finnes|stinettverk|ruter|grunneiere|vedlikehold):/)?.[1] || null
 
 // Moves the map whenever `view.key` changes: fits to a set of points or flies to one
 function Viewport({ view, isMobile }) {
   const map = useMap()
   const lastKey = useRef(null)
+  // Where the map was before something was opened, to go back to when it is closed
+  const overviewRef = useRef(null)
 
   useEffect(() => {
     const container = map.getContainer()
@@ -482,8 +686,15 @@ function Viewport({ view, isMobile }) {
 
   useEffect(() => {
     if (lastKey.current === view.key) return
+    const from = overviewMode(lastKey.current)
+    const to = overviewMode(view.key)
     lastKey.current = view.key
-    if (view.fly) {
+    const overview = to && !from && overviewRef.current?.mode === to ? overviewRef.current : null
+    if (to) overviewRef.current = null
+    else if (from) overviewRef.current = { mode: from, center: map.getCenter(), zoom: map.getZoom() }
+    if (overview) {
+      map.flyTo(overview.center, overview.zoom, { duration: 0.6 })
+    } else if (view.fly) {
       map.flyTo(view.fly, view.zoom, { duration: 0.6 })
     } else if (view.fit?.length) {
       const padding = isMobile ? [36, 36] : [60, 60]
@@ -496,16 +707,19 @@ function Viewport({ view, isMobile }) {
 
 // `mode` is 'arbeidslogg' (area pins with counts, circular markers — also the admin view), or one of
 // the sign-symbol modes: 'finnes', 'ruter' (route lines, and what lies along the selected route) and
-// 'grunneiere' (parcels) and 'stinettverk' (trail networks and their nodes). In those, square markers are
+// 'grunneiere' (parcels), 'stinettverk' (trail networks and their nodes) and 'vedlikehold' (the same paths by who
+// looks after them, admin only). In those, square markers are
 // drawn for the kinds in `layers.kinds`. `drawGeom` is set while an edit is being drawn vertex by vertex.
 export default function WorklogMap({
-  mode = 'arbeidslogg', areas, entries, parcels = [], owners = [], routes = [], networks = [], layers = { kinds: [], work: true, owners: true, routes: false },
-  areaId, entryId, ownerId, routeId, variantId, networkId, filter, edit, drawGeom, placing, version, isMobile, geo,
-  onAreaClick, onEntryClick, onOwnerClick, onRouteClick, onNetworkClick, onPartClick, onNetworkVertexMove, onNetworkVertexInsert,
+  mode = 'arbeidslogg', areas, entries, parcels = [], owners = [], routes = [], networks = [], groups = [], layers = { kinds: [], work: true, owners: true, routes: false },
+  areaId, entryId, ownerId, routeId, variantId, networkId, groupId, filter, edit, drawGeom, placing, version, isMobile, geo,
+  onAreaClick, onEntryClick, onBackgroundClick, onOwnerClick, onRouteClick, onAlternativeClick, onNetworkClick, onPartClick, onParcelClick, onGroupPathClick, onNetworkVertexMove, onNetworkVertexInsert,
   onPlace, onDraftMove, onDraftVertexMove, onInsertVertex, onCloseShape, children,
 }) {
   const view = useMemo(() => {
     if (edit) {
+      // An eiendom's teiger, or the one opened
+      if (edit.initialFit?.length) return { key: `edit:${edit.kind}:${edit.id}:${edit.startedAt}`, fit: edit.initialFit }
       if (drawGeom) {
         // Move the map once, before any vertices are placed, to get the admin looking at
         // roughly the right spot — then leave it alone. Re-fitting on every click would fight
@@ -518,6 +732,11 @@ export default function WorklogMap({
       const ll = edit.initialLL
       return { key: `edit:${edit.kind}:${edit.id ?? 'new'}:${edit.startedAt}`, fly: ll, zoom: edit.kind === 'area' ? 14 : 16 }
     }
+    const owner = ownerId && owners.find((o) => o.id === ownerId)
+    const ownerView = owner && { key: `owner:${ownerId}`, fit: parcels.filter((p) => p.ownerId === owner.id).flatMap((p) => p.latLngRings.flat()) }
+    // In Turruter an eiendom opens on top of the route or point it was picked from
+    if (ownerView && mode === 'ruter') return ownerView
+
     const entry = entryId && entries.find((e) => e.key === entryId)
     if (entry) {
       if (entry.geomType !== 'point' && entry.latLngs.length > 1) return { key: `entry:${entryId}`, fit: entry.latLngs }
@@ -531,17 +750,19 @@ export default function WorklogMap({
     const network = networkId && networks.find((n) => n.id === networkId)
     if (network?.parts.length) return { key: `network:${networkId}`, fit: network.parts.flat() }
 
-    const owner = ownerId && owners.find((o) => o.id === ownerId)
-    if (owner) {
-      const fit = parcels.filter((p) => p.ownerId === owner.id).flatMap((p) => p.latLngRings.flat())
-      return { key: `owner:${ownerId}`, fit }
-    }
+    const group = groupId && groups.find((g) => g.id === groupId)
+    if (group?.stretches.length) return { key: `group:${groupId}`, fit: group.stretches.flatMap((s) => s.line) }
+
+    if (ownerView) return ownerView
 
     if (mode === 'finnes') {
       return { key: `fit:finnes:${version}`, fit: entries.map((e) => e.ll) }
     }
     if (mode === 'stinettverk') {
       return { key: `fit:stinettverk:${version}:${networks.length}`, fit: networks.flatMap((n) => n.parts.flat()) }
+    }
+    if (mode === 'vedlikehold') {
+      return { key: `fit:vedlikehold:${version}:${networks.length}`, fit: networks.flatMap((n) => n.parts.flat()) }
     }
     if (mode === 'ruter') {
       return { key: `fit:ruter:${version}:${routes.length}`, fit: routes.flatMap((r) => r.latLngs) }
@@ -558,7 +779,7 @@ export default function WorklogMap({
         ...(layers.owners ? parcels.flatMap((p) => p.latLngRings.flat()) : []),
       ]
     return { key: `fit:${areaId ?? 'all'}:${version}:${layers.work}:${layers.owners}`, fit }
-  }, [mode, edit, drawGeom, entryId, entries, routeId, routes, networkId, networks, areaId, areas, ownerId, owners, parcels, layers, version])
+  }, [mode, edit, drawGeom, entryId, entries, routeId, routes, networkId, networks, groupId, groups, areaId, areas, ownerId, owners, parcels, layers, version])
 
   const [map, setMap] = useState(null)
   const [baseLayer, setBaseLayer] = useState(readLayer)
@@ -592,10 +813,15 @@ export default function WorklogMap({
           variantId={variantId}
           networks={networks}
           networkId={networkId}
+          groups={groups}
+          groupId={groupId}
           drawGeom={drawGeom}
           onRouteClick={onRouteClick}
+          onAlternativeClick={onAlternativeClick}
           onNetworkClick={onNetworkClick}
           onPartClick={onPartClick}
+          onParcelClick={onParcelClick}
+          onGroupPathClick={onGroupPathClick}
           onNetworkVertexMove={onNetworkVertexMove}
           onNetworkVertexInsert={onNetworkVertexInsert}
           onCloseShape={onCloseShape}
@@ -612,6 +838,7 @@ export default function WorklogMap({
           placing={placing}
           onAreaClick={onAreaClick}
           onEntryClick={onEntryClick}
+          onBackgroundClick={onBackgroundClick}
           onOwnerClick={onOwnerClick}
           onPlace={onPlace}
           onDraftMove={onDraftMove}

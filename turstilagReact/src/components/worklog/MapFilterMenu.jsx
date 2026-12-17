@@ -11,7 +11,7 @@ import { LegendRows } from './MapLegend'
 // top-left of the map, "Filtre" and "Tegnforklaring", each opening its own panel (one at a time,
 // both closed by default). The badge counts chosen turområder, since with the panel closed that
 // filter is the easiest one to forget is on.
-export default function MapFilterMenu({ areas, areaValue = [], onAreaChange, showAreas, layers, usedTypes, onToggle, onToggleKind, keys, hasOwners, mode }) {
+export default function MapFilterMenu({ areas, areaValue = [], onAreaChange, showAreas, layers, usedTypes, onToggle, onToggleKind, onShowAllKinds, keys, hasOwners, mode, routeOpen, groups }) {
   const [open, setOpen] = useState(null)
   const [folded, setFolded] = useState({ areas: true, layers: false })
   const rootRef = useRef(null)
@@ -36,6 +36,7 @@ export default function MapFilterMenu({ areas, areaValue = [], onAreaChange, sho
   const toggleFold = (key) => setFolded((prev) => ({ ...prev, [key]: !prev[key] }))
 
   const kinds = keys.includes('kinds') ? Object.keys(TYPES).filter((t) => t !== 'annet' || usedTypes?.has('annet')) : []
+  const anyKind = kinds.some((k) => layers.kinds.includes(k))
   const layerOptions = LAYERS.filter((l) => keys.includes(l.key))
   const areaOptions = showAreas ? [...areas].sort((a, b) => a.name.localeCompare(b.name, 'nb')) : []
   const toggleArea = (id) => onAreaChange(areaValue.includes(id) ? areaValue.filter((v) => v !== id) : [...areaValue, id])
@@ -77,6 +78,11 @@ export default function MapFilterMenu({ areas, areaValue = [], onAreaChange, sho
           )}
 
           <FoldSection title="Vis på kartet" summary={layerSummary} folded={folded.layers} onToggle={() => toggleFold('layers')}>
+            {kinds.length > 0 && (
+              <button type="button" className="wl-link-btn wl-filter-all" onClick={() => onShowAllKinds(!anyKind)}>
+                {anyKind ? 'Skjul alle punkter' : 'Vis alle punkter'}
+              </button>
+            )}
             {kinds.map((key) => {
               const t = TYPES[key]
               const on = layers.kinds.includes(key)
@@ -106,7 +112,7 @@ export default function MapFilterMenu({ areas, areaValue = [], onAreaChange, sho
         <div className="wl-filter-panel" role="dialog" aria-label="Tegnforklaring">
           <PanelHead title="Tegnforklaring" onClose={() => setOpen(null)} />
           <div className="wl-filter-legend">
-            <LegendRows usedTypes={usedTypes} layers={layers} hasOwners={hasOwners} mode={mode} />
+            <LegendRows usedTypes={usedTypes} layers={layers} hasOwners={hasOwners} mode={mode} routeOpen={routeOpen} groups={groups} />
           </div>
         </div>
       )}

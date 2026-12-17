@@ -206,6 +206,8 @@ textarea {
 }
 
 .wl-scroll {
+  /* Room for the scrollbar even when there is none, so nothing moves sideways as it comes and goes */
+  scrollbar-gutter: stable;
   flex: 1;
   overflow: auto;
   min-height: 0;
@@ -483,6 +485,13 @@ textarea {
   border-radius: 999px;
 }
 
+/* A subtype's symbol before its name */
+.wl-chip-ico {
+  width: 18px;
+  height: 18px;
+  color: var(--ink);
+}
+
 .wl-chip.on {
   background: #fff;
   border-color: var(--ink);
@@ -715,6 +724,11 @@ textarea {
   letter-spacing: -0.01em;
 }
 
+.wl-hero-caption h1.long {
+  font-size: 24px;
+  line-height: 1.05;
+}
+
 .wl-hero-edit {
   position: absolute;
   top: 10px;
@@ -772,10 +786,28 @@ textarea {
 
 
 
-.wl-stats-3 {
-  grid-template-columns: repeat(3, 1fr);
+.wl-stats-1 {
+  grid-template-columns: 1fr;
 }
 
+.wl-stats.wl-stats-1 > div + div {
+  border-left: none;
+  border-top: 1px solid rgba(27, 38, 32, 0.1);
+}
+
+.wl-stats-1 .wl-hint {
+  font-weight: 400;
+}
+
+.wl-stats-1 .wl-fact-link {
+  text-align: right;
+}
+
+.wl-stats-1 > div {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+}
 
 .wl-owner-swatch-box {
   width: 60px;
@@ -806,30 +838,14 @@ textarea {
 .wl-parcel-row {
   display: flex;
   align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 5px 6px;
   border-bottom: 1px solid var(--line-soft);
 }
 
-.wl-parcel-main {
+.wl-parcel-row > .wl-list-row-main {
   flex: 1;
-  display: grid;
-  grid-template-columns: 60px minmax(0, 1fr) auto;
-  gap: 12px;
-  align-items: center;
-  padding: 10px 6px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-
-.wl-parcel-main:hover:not(:disabled) {
-  background: var(--hover);
-}
-
-.wl-parcel-main:disabled {
-  cursor: default;
 }
 
 .wl-entry-list {
@@ -1023,6 +1039,44 @@ textarea {
   cursor: pointer;
 }
 
+.wl-cluster-pin {
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--ink);
+  color: #fff;
+  font: 700 13px var(--sans);
+  box-shadow: 0 0 0 2px #fff, 0 2px 5px rgba(0, 0, 0, 0.35);
+  cursor: pointer;
+}
+
+/* The tap area is the whole box, the dot only its middle */
+.wl-dot-pin {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.wl-dot-pin > span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0, 0, 0, 0.35);
+}
+
+/* The browser's focus ring on a clicked line or area is a box around all of it. Markers, which can be
+   reached with the keyboard, keep theirs. */
+.wl-map path.leaflet-interactive:focus {
+  outline: none;
+}
+
+.leaflet-tooltip.wl-owner-tip {
+  font: 600 12px var(--sans);
+  color: var(--ink);
+}
+
 .wl-owner-swatch {
   flex: none;
   width: 18px;
@@ -1094,6 +1148,32 @@ textarea {
   background: var(--ink);
   box-shadow: 0 0 0 2px #fff, 0 1px 4px rgba(0, 0, 0, 0.35);
   cursor: grab;
+}
+
+/* «Start», «Slutt» on the chosen turrute: a label pointing down at the place, clear of a marker there */
+.wl-route-end {
+  position: absolute;
+  bottom: 20px;
+  left: 0;
+  transform: translateX(-50%);
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 600 12px var(--sans);
+  white-space: nowrap;
+  box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.wl-route-end::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: var(--ink);
 }
 
 .wl-map-overlay-left {
@@ -1179,6 +1259,24 @@ textarea {
   flex-direction: column;
   align-items: flex-end;
   gap: 6px;
+}
+
+.wl-layer-chips-head {
+  display: flex;
+  gap: 6px;
+}
+
+/* Makes room for the drawing banner at the top of the map */
+@media (max-width: 1400px) {
+  .wl-map:has(.wl-place-banner) .wl-layer-chips-all {
+    display: none;
+  }
+}
+
+.wl-filter-all {
+  align-self: flex-start;
+  min-height: 36px;
+  padding: 0 8px;
 }
 
 .wl-layer-chips-list {
@@ -1325,6 +1423,12 @@ textarea {
   font: 600 13px var(--sans);
   white-space: nowrap;
   max-width: calc(100% - 24px);
+}
+
+/* Text only: even padding, and as tall as with a button */
+.wl-place-banner:not(:has(button)) {
+  min-height: 44px;
+  padding: 6px 16px;
 }
 
 .wl-place-banner span {
@@ -1591,11 +1695,6 @@ textarea {
 }
 
 /* Stinettverk */
-.wl-trail-row {
-  grid-template-columns: 22px minmax(0, 1fr) auto;
-  min-height: 48px;
-}
-
 .wl-trail-swatch {
   flex: none;
   width: 22px;
@@ -1618,18 +1717,90 @@ textarea {
   border-radius: 50%;
 }
 
-.wl-network-desc {
-  margin: 14px 0 0;
-  font-size: 14px;
+/* A question that has to be answered before going on */
+.wl-dialog {
+  width: min(420px, calc(100vw - 32px));
+  margin: auto;
+  padding: 24px;
+  border: none;
+  border-top: 6px solid #c8242b;
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--sans);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
+}
+
+.wl-dialog::backdrop {
+  background: rgba(20, 28, 23, 0.6);
+}
+
+.wl-dialog h2 {
+  margin: 0 0 8px;
+  font: 700 22px/1.2 var(--sans);
+}
+
+.wl-dialog p {
+  margin: 0;
+  font-size: 15px;
   line-height: 1.5;
 }
 
-.wl-network-actions {
+.wl-dialog .wl-error {
+  display: block;
+  margin-top: 10px;
+}
+
+.wl-dialog-actions {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 10px;
-  margin-top: 16px;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+/* The tools of the stinettverk and turrute editors */
+.wl-editor-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 6px;
+  margin-top: 14px;
+}
+
+.wl-editor-tools > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink);
+  font: 500 13px var(--sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.wl-editor-tools > button.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.wl-editor-tools > button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.wl-editor-tools .wl-ico {
+  display: flex;
+  flex: none;
+  color: inherit;
+}
+
+.wl-editor-tools .wl-ico svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* The eiendom's name after a named teig's on the map */
@@ -1640,23 +1811,6 @@ textarea {
 }
 
 /* Turområde heading in the stinettverk list */
-.wl-network-group {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 10px;
-  font: inherit;
-}
-
-.wl-network-manage {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line, rgba(0, 0, 0, 0.1));
-}
-
 .wl-range {
   width: 100%;
   accent-color: var(--green);
@@ -1682,13 +1836,6 @@ textarea {
 
 .wl-segmented.wl-colour-picker > button:first-child {
   border-top: none;
-}
-
-.wl-network-styles {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 14px;
 }
 
 /* Contact persons in the eiendom detail */
@@ -1814,6 +1961,103 @@ textarea.wl-input {
   height: 28px;
   border: 2px solid #fff;
   box-shadow: 0 0 0 1px var(--line-strong);
+}
+
+/* The colour chosen among the swatches */
+.wl-color-swatch.on {
+  box-shadow: 0 0 0 3px var(--ink);
+}
+
+/* === Vedlikeholdsansvar === */
+
+/* Admin's fifth tab leaves less room in the header: the e-mail goes first, then the tabs tighten */
+@media (max-width: 1260px) {
+  .wl-header-email {
+    display: none;
+  }
+}
+
+@media (min-width: 820px) and (max-width: 1100px) {
+  .wl-header:has(.wl-mode-tab:nth-child(5)) .wl-mode-tab {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+
+  .wl-header:has(.wl-mode-tab:nth-child(5)) .wl-admin-badge {
+    display: none;
+  }
+}
+
+@media (min-width: 820px) and (max-width: 930px) {
+  .wl-header:has(.wl-mode-tab:nth-child(5)) .wl-mode-tab {
+    padding: 0 5px;
+    font-size: 12px;
+  }
+
+  .wl-header:has(.wl-mode-tab:nth-child(5)) .wl-mode-tab .wl-ico {
+    display: none;
+  }
+}
+
+@media (max-width: 819px) {
+  .wl-mode-tabs:has(.wl-mode-tab:nth-child(5)) {
+    max-width: 640px;
+  }
+}
+
+/* On phones the five tabs take two rows, rather than hide the last one off the edge */
+@media (max-width: 560px) {
+  .wl-mode-tabs:has(.wl-mode-tab:nth-child(5)) {
+    flex-wrap: wrap;
+    border-radius: 22px;
+  }
+}
+
+.wl-group-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.wl-group-member {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.wl-group-member-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+/* A long e-mail address is cut rather than wider than the panel */
+.wl-group-member-links > a {
+  max-width: 100%;
+  text-decoration: none;
+}
+
+.wl-group-member-links > a > span:last-child:not(.wl-ico) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wl-group-place {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.wl-list-row.wl-group-none {
+  cursor: default;
+  color: var(--ink-2);
+}
+
+.wl-group-total {
+  margin: 0;
 }
 
 .wl-place-row {
@@ -2604,6 +2848,166 @@ textarea.wl-input {
   color: #fff;
 }
 
+.wl-gallery-open {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: zoom-in;
+}
+
+.wl-gallery-open img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.wl-gallery-open:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: -3px;
+}
+
+/* The title lies over the picture, which is clicked through it */
+.wl-gallery .wl-hero-caption,
+.wl-gallery .wl-hero > .wl-gallery-counter {
+  pointer-events: none;
+}
+
+/* The picture on its own, over the whole page */
+.wl-viewer {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-family: var(--sans);
+  overflow: hidden;
+}
+
+.wl-viewer::backdrop {
+  background: rgba(12, 18, 14, 0.98);
+}
+
+.wl-viewer-stage {
+  position: absolute;
+  inset: 60px 68px 56px;
+  display: grid;
+  place-items: center;
+}
+
+.wl-viewer-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  min-width: 0;
+  min-height: 0;
+  border-radius: 4px;
+}
+
+.wl-viewer-title {
+  position: absolute;
+  inset: auto 16px 18px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.wl-viewer .wl-gallery-counter {
+  top: 20px;
+  left: 16px;
+  font-size: 13px;
+}
+
+.wl-viewer .wl-gallery-arrow {
+  top: 50%;
+  width: 44px;
+  height: 44px;
+}
+
+.wl-viewer-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.wl-viewer-close:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+/* On a phone the picture gets the full width, with the arrows on top of it */
+@media (max-width: 819px) {
+  .wl-viewer-stage {
+    inset: 60px 0 64px;
+  }
+
+  .wl-viewer-stage img {
+    border-radius: 0;
+  }
+}
+
+.wl-gallery-arrow {
+  position: absolute;
+  /* A little above the middle, between the edit button and the title */
+  top: 36%;
+  transform: translateY(-50%);
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.wl-gallery-arrow:hover {
+  background: #fff;
+}
+
+.wl-gallery-arrow:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.wl-gallery-arrow.prev {
+  left: 10px;
+}
+
+.wl-gallery-arrow.next {
+  right: 10px;
+}
+
+@media (max-width: 819px) {
+  .wl-gallery .wl-hero-caption h1 {
+    font-size: 28px;
+  }
+
+  .wl-gallery .wl-hero-caption h1.long {
+    font-size: 20px;
+  }
+}
+
 .wl-gallery-thumbs {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -2732,36 +3136,96 @@ textarea.wl-input {
   padding-left: 10px;
 }
 
-.wl-route-thumb {
-  position: relative;
+.wl-row-group {
+  margin: 10px var(--pad) 24px;
 }
 
-.wl-route-thumb::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 6px;
-  background: var(--diff);
+.wl-row-group > .wl-label {
+  margin: 0;
+  padding-bottom: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  border-bottom: 1px solid var(--line);
 }
 
-.wl-route-badges {
-  display: flex;
-  gap: 6px;
-}
-
-.wl-route-badge {
-  display: inline-flex;
+.wl-list-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 12px;
   align-items: center;
-  gap: 4px;
-  font: 600 11px var(--mono);
-  padding: 2px 7px 2px 4px;
-  border-radius: 4px;
-  color: #fff;
+  min-height: 52px;
+  padding: 7px 6px;
+  border: none;
+  border-bottom: 1px solid var(--line-soft);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }
 
-.wl-route-badge .wl-ico {
-  width: 13px;
-  height: 13px;
+.wl-list-row.wl-network-row {
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  min-height: 46px;
+}
+
+.wl-colour-bar {
+  display: flex;
+  gap: 1px;
+  height: 6px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.wl-colour-bar > span {
+  min-width: 3px;
+}
+
+/* How much of a stinettverk is of each colour and line type */
+.wl-makeup {
+  margin-top: 22px;
+}
+
+.wl-makeup-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 38px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+}
+
+.wl-list-row:hover {
+  background: var(--hover);
+}
+
+.wl-list-row-main {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.wl-list-row-name {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.wl-list-row-sub {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.wl-list-row-length {
+  font-weight: 600;
+  font-size: 14px;
+  white-space: nowrap;
 }
 
 /* === RouteDetail + AlongStrip === */
@@ -2833,6 +3297,24 @@ textarea.wl-input {
   margin-top: 12px;
 }
 
+.wl-stepper {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  padding: 8px var(--pad);
+  background: var(--paper);
+}
+
+.wl-stepper .wl-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
 .wl-underveis-row {
   display: grid;
   grid-template-columns: 76px 24px minmax(0, 1fr);
@@ -2902,14 +3384,14 @@ textarea.wl-input {
   .wl-mode-stinettverk .wl-map,
   .wl-mode-finnes .wl-map,
   .wl-mode-ruter .wl-map,
+  .wl-mode-vedlikehold .wl-map,
   .wl-mode-grunneiere .wl-map {
     flex: 0 0 clamp(220px, 40vh, 420px);
   }
 
   .wl-mode-finnes .wl-info-row,
   .wl-mode-finnes .wl-underveis-row,
-  .wl-mode-ruter .wl-underveis-row,
-  .wl-mode-ruter .wl-route-row {
+  .wl-mode-ruter .wl-underveis-row {
     min-height: 64px;
   }
 
@@ -3116,23 +3598,6 @@ textarea.wl-input {
 }
 
 /* === Grunneiere list === */
-
-.wl-owner-row {
-  grid-template-columns: 40px minmax(0, 1fr) auto;
-}
-
-.wl-owner-row .wl-mono {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.wl-owner-area-select {
-  width: auto;
-  min-height: var(--chip-h);
-  padding-top: 0;
-  padding-bottom: 0;
-}
 
 /* === OwnerDetail hero (Grunneier) === */
 
@@ -3396,12 +3861,6 @@ textarea.wl-input {
   white-space: nowrap;
 }
 
-.wl-route-badge-plain {
-  padding: 2px 7px;
-  color: var(--ink-2);
-  background: var(--stone);
-}
-
 /* Admin: alternative stretches and variants of a route */
 .wl-area-row.wl-plain-row {
   grid-template-columns: minmax(0, 1fr);
@@ -3468,4 +3927,29 @@ textarea.wl-input {
 .wl-dashed-btn:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+
+/* Where a route starts, in the route editor */
+.wl-route-ends-facts {
+  margin: 0;
+}
+
+.wl-route-arrow {
+  display: block;
+}
+
+/* About the visitor statistics, under the lists */
+.wl-statistics {
+  margin: 8px 0 24px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted, #5b6259);
+}
+
+.wl-statistics summary {
+  cursor: pointer;
+}
+
+.wl-statistics p {
+  margin: 8px 0 0;
 }

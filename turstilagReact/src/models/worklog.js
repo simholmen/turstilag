@@ -3,13 +3,13 @@ import { copyImages, deleteImages } from '../lib/images'
 import {
   distanceM, geometryIntersectsPolygon, pointsToLineGeometry, pointsToPolygonGeometry, toLatLngs, toPoint,
 } from './geometry'
-import fence from 'lucide-static/icons/fence.svg?raw'
-import bridge from 'lucide-static/icons/bridge.svg?raw'
+import shovel from 'lucide-static/icons/shovel.svg?raw'
 import mapIcon from 'lucide-static/icons/map.svg?raw'
-import armchair from 'lucide-static/icons/armchair.svg?raw'
-import squareParking from 'lucide-static/icons/square-parking.svg?raw'
 import split from 'lucide-static/icons/split.svg?raw'
 import ellipsis from 'lucide-static/icons/ellipsis.svg?raw'
+import {
+  BENCH, BRIDGE, CHAIN, CLEARING, DOG, FINE_GRAVEL, GATE, GRAVEL, PARKING, PICNIC_TABLE, PIPE, PLANKS, STAIRS, STAIR_STILE, STILE, STONES, WOOD_CHIPS,
+} from './symbols'
 
 // Drop the license comment so the markup can be inlined anywhere
 const svg = (raw) => raw.slice(raw.indexOf('<svg'))
@@ -18,43 +18,46 @@ const svg = (raw) => raw.slice(raw.indexOf('<svg'))
 // other_points.kind. benk's blue is the same as the old drenering type's — that type is now a
 // stiforbedring subtype, so the two never show side by side. Don't "fix" it.
 export const TYPES = {
-  gjerdeklyver: { label: 'Krysningspunkt', plural: 'Krysningspunkter', color: '#b4532a', icon: svg(fence) },
-  stiforbedring: { label: 'Stiforbedring', plural: 'Stiforbedringer', color: '#6b5a45', icon: svg(bridge) },
+  gjerdeklyver: { label: 'Krysningspunkt', plural: 'Krysningspunkter', color: '#b4532a', icon: STILE },
+  stiforbedring: { label: 'Stiforbedring', plural: 'Stiforbedringer', color: '#6b5a45', icon: svg(shovel) },
   turinfo: { label: 'Turinfo', plural: 'Turinfo', color: '#6a4f8c', icon: svg(mapIcon) },
-  benk: { label: 'Benk', plural: 'Benker', color: '#2c6e8a', icon: svg(armchair) },
-  parkering: { label: 'Parkering', plural: 'Parkeringsplasser', color: '#1f4f8a', icon: svg(squareParking) },
+  benk: { label: 'Benk', plural: 'Benker', color: '#2c6e8a', icon: BENCH },
+  parkering: { label: 'Parkering', plural: 'Parkeringsplasser', color: '#1f4f8a', icon: PARKING },
   // Where paths meet; belongs to the stinettverk
   stikryss: { label: 'Stikryss', plural: 'Stikryss', color: '#8a6d1c', icon: svg(split) },
   // Also where rows with an unknown kind end up (e.g. old 'poi', 'trail', 'merking')
   annet: { label: 'Annet', plural: 'Annet', color: '#5b6259', icon: svg(ellipsis) },
 }
 
-// kind -> subtype -> { label, about }. `about` feeds the "Om <undertype>" box and is omitted when empty.
+// kind -> subtype -> { label, about, icon }. `about` feeds the "Om <undertype>" box and is omitted when empty.
+// `icon` is left out where the kind's own says enough (see pointIcon).
 export const SUBTYPES = {
   gjerdeklyver: {
-    turstitrapp: { label: 'Turstitrapp', about: 'Bred trapp med rekkverk over gjerdet eller steingarden.' },
-    turstiport: { label: 'Turstiport', about: 'Selvlukkende port i gjerdet – ingen klatring. Egner seg for barnevogn, hund og de som ikke vil over en stige.' },
-    hundeluke: { label: 'Hundeluke', about: 'Egen luke i gjerdet, så hunden slipper å løftes over.' },
+    turstitrapp: { label: 'Turstitrapp', icon: STAIR_STILE, about: 'Bred trapp med rekkverk over gjerdet eller steingarden.' },
+    turstiport: { label: 'Turstiport', icon: GATE, about: 'Selvlukkende port i gjerdet – ingen klatring. Egner seg for barnevogn, hund og de som ikke vil over en stige.' },
+    hundeluke: { label: 'Hundeluke', icon: DOG, about: 'Egen luke i gjerdet, så hunden slipper å løftes over.' },
     ombygd: { label: 'Ombygd gjerdeklyver', about: '' },
     // Named per entry (subtypeOther), so there is no shared copy
     annen: { label: 'Annen type', about: '' },
   },
   stiforbedring: {
-    bru: { label: 'Bru', about: 'Bru over bekk eller elv.' },
-    klopp: { label: 'Klopp', about: 'Planker lagt over vått parti. Kan være glatt i regnvær.' },
-    trapp: { label: 'Trapp', about: 'Trinn i bratt terreng.' },
-    kjetting: { label: 'Kjetting', about: 'Kjetting å holde seg i der det er bratt eller glatt.' },
-    naturstein: { label: 'Naturstein', about: 'Naturstein lagt ut som fast dekke i vått eller slitt terreng.' },
-    stikkror: { label: 'Stikkrøyr', about: 'Rør under stien som leder vannet bort.' },
+    bru: { label: 'Bru', icon: BRIDGE, about: 'Bru over bekk eller elv.' },
+    klopp: { label: 'Klopp', icon: PLANKS, about: 'Planker lagt over vått parti. Kan være glatt i regnvær.' },
+    trapp: { label: 'Trapp', icon: STAIRS, about: 'Trinn i bratt terreng.' },
+    kjetting: { label: 'Kjetting', icon: CHAIN, about: 'Kjetting å holde seg i der det er bratt eller glatt.' },
+    naturstein: { label: 'Naturstein', icon: STONES, about: 'Naturstein lagt ut som fast dekke i vått eller slitt terreng.' },
+    stikkror: { label: 'Stikkrøyr', icon: PIPE, about: 'Rør under stien som leder vannet bort.' },
     // Carried over from the old worklog types, no design copy
-    grus: { label: 'Grus', about: '' },
-    treflis: { label: 'Treflis', about: '' },
-    steinstov: { label: 'Steinstøv', about: 'Fint steinstøv som gir et fast og jevnt underlag.' },
+    grus: { label: 'Grus', icon: GRAVEL, about: '' },
+    treflis: { label: 'Treflis', icon: WOOD_CHIPS, about: '' },
+    steinstov: { label: 'Steinstøv', icon: FINE_GRAVEL, about: 'Fint steinstøv som gir et fast og jevnt underlag.' },
+    // Work done rather than something built
+    kvisting: { label: 'Kvisting', icon: CLEARING, about: 'Greiner og kratt er ryddet bort, så stien er lettere å gå.' },
   },
   // No design copy yet
   benk: {
     kvilebenk: { label: 'Kvilebenk', about: '' },
-    bordbenk: { label: 'Bordbenk', about: '' },
+    bordbenk: { label: 'Bordbenk', icon: PICNIC_TABLE, about: '' },
     enkel: { label: 'Enkel benk', about: '' },
   },
 }
@@ -63,6 +66,10 @@ export const SUBTYPES = {
 export const CONDITIONAL_FIELDS = { parkering: ['plasser'], gjerdeklyver: ['hund'] }
 
 export const hasField = (kind, field) => Boolean(CONDITIONAL_FIELDS[kind]?.includes(field))
+
+// The symbol of a point: its subtype's, the first with one where it has several, else its kind's
+export const pointIcon = (kind, subtypes) => (subtypes || []).map((s) => SUBTYPES[kind]?.[s]?.icon).find(Boolean)
+  || (TYPES[kind] || TYPES.annet).icon
 
 export const hasSubtypes = (kind) => Boolean(SUBTYPES[kind])
 
@@ -391,4 +398,24 @@ export const missingFields = ({ kind, draft }) => {
   if (!draft.name.trim()) missing.push('navn')
   if (!draft.ll) missing.push('plassering')
   return missing
+}
+
+const NO_AREA = 'Uten turområde'
+
+// Routes or stinettverk as [area name, items] by turområde, both by name; those without a turområde last
+export const groupByArea = (items, areas, nameOf) => {
+  const groups = new Map()
+  items.forEach((item) => {
+    const name = areas.find((a) => a.id === item.hubId)?.name || NO_AREA
+    groups.set(name, [...(groups.get(name) || []), item])
+  })
+  return [...groups.entries()]
+    .sort(([a], [b]) => (a === NO_AREA) - (b === NO_AREA) || a.localeCompare(b, 'nb'))
+    .map(([name, list]) => [name, list.sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'nb'))])
+}
+
+// Whether every word searched for is in one of the texts
+export const matchesQuery = (query, texts) => {
+  const text = texts.filter(Boolean).join(' ').toLocaleLowerCase('nb')
+  return query.toLocaleLowerCase('nb').split(/\s+/).filter(Boolean).every((word) => text.includes(word))
 }

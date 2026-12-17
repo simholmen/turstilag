@@ -10,8 +10,11 @@ import pencil from 'lucide-static/icons/pencil.svg?raw'
 const PENCIL = pencil.slice(pencil.indexOf('<svg'))
 
 // One skeleton for every kind — which fact cards show depends on the entry's kind, subtype and
-// geometry. `onEditEntry` is only passed in admin.
-export default function PointDetail({ entry, areas, owners, parcels, routes, onBack, onSelectArea, onSelectOwner, onSelectRoute, onEditEntry }) {
+// geometry. `stepper` goes under the back link. `onEditEntry` is only passed in admin.
+// Titles longer than this are set smaller, so they don't cover the picture and its arrows
+const LONG_TITLE = 28
+
+export default function PointDetail({ entry, areas, owners, parcels, routes, backLabel, stepper, onBack, onSelectArea, onSelectOwner, onSelectRoute, onEditEntry }) {
   const t = TYPES[entry.type] || TYPES.annet
   const sub = entrySubtypeLabel(entry)
   // One "Om …" box per subtype that has shared copy (Annen type is described in the entry's own text)
@@ -37,10 +40,12 @@ export default function PointDetail({ entry, areas, owners, parcels, routes, onB
   return (
     <>
       <div className="wl-pad wl-back-row">
-        <button type="button" className="wl-link-btn" onClick={onBack}>← Alle {t.plural.toLowerCase()}</button>
+        <button type="button" className="wl-link-btn" onClick={onBack}>{backLabel || `← Alle ${t.plural.toLowerCase()}`}</button>
       </div>
 
-      <ImageGallery key={entry.key} images={entry.images} type={entry.type}>
+      {stepper}
+
+      <ImageGallery key={entry.key} images={entry.images} title={entry.title} type={entry.type} subtypes={entry.subtypes}>
         {onEditEntry && (
           <button type="button" className="wl-hero-edit" onClick={() => onEditEntry(entry)}>
             <span className="wl-ico" dangerouslySetInnerHTML={{ __html: PENCIL }} />Rediger punkt
@@ -48,7 +53,7 @@ export default function PointDetail({ entry, areas, owners, parcels, routes, onB
         )}
         <div className="wl-hero-caption">
           <span className="wl-hero-badge" style={{ background: t.color }}>{sub ? `${t.label} · ${sub}` : t.label}</span>
-          <h1>{entry.title}</h1>
+          <h1 className={entry.title.length > LONG_TITLE ? 'long' : undefined}>{entry.title}</h1>
         </div>
       </ImageGallery>
 
