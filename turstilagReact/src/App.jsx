@@ -45,7 +45,7 @@ const MODES = [
   { id: 'grunneiere', label: 'Eiendommer', icon: landPlotIcon },
   { id: 'finnes', label: 'Hva finnes', icon: milestoneIcon },
 ]
-// Arbeidslogg is still reachable (?modus=arbeidslogg), just not one of the primary tabs
+// DEPRECATED: Arbeidslogg isn't used any more and nothing links to it, see AdminApp. Still opens on ?modus=arbeidslogg.
 const MODE_IDS = ['stinettverk', 'finnes', 'ruter', 'grunneiere', 'arbeidslogg']
 
 // Mode and the selected point/route/network live in the URL so they survive reloads and Back works
@@ -362,9 +362,7 @@ function App() {
   return (
     <div className={`wl-app wl-mode-${mode}`}>
       <SiteHeader modes={MODES} mode={worklogMode ? null : mode} onMode={changeMode}>
-        {worklogMode
-          ? <span className="wl-mono">Arbeidslogg</span>
-          : !isMobile && <a href="?modus=arbeidslogg" className="wl-header-link" onClick={(event) => { event.preventDefault(); changeMode('arbeidslogg') }}>Arbeidslogg</a>}
+        {worklogMode && <span className="wl-mono">Arbeidslogg</span>}
       </SiteHeader>
 
       <div
